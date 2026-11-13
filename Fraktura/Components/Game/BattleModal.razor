@@ -1,0 +1,76 @@
+﻿<div class="battle-panel" id="battlePanel" role="dialog" aria-modal="true" aria-labelledby="battleTitle">
+    <div class="battle-sheet">
+        <h2 class="battle-heading" id="battleTitle">⚔ Vyhodnocení kola @Round</h2>
+        <p class="battle-summary" id="battleSummary">
+            Stabilita: hráč 1 (@Player1Name) @Battle.StabilityBefore[0] → @Battle.StabilityAfter[0] ·
+            hráč 2 (@Player2Name) @Battle.StabilityBefore[1] → @Battle.StabilityAfter[1]
+        </p>
+        <div class="battle-grid">
+            <section class="battle-group">
+                <h3>🔵 Ztráty hráče 1 (@Player1Name)</h3>
+                <div id="losses0">
+                    @if (Battle.Casualties[0].Count == 0)
+                    {
+                        <p style="color:#91d4ad">✓ Žádné ztráty</p>
+                    }
+                    else
+                    {
+                        @for (int i = 0; i < Battle.Casualties[0].Count; i++)
+                        {
+                            var u = Battle.Casualties[0][i];
+                            <div class="lost-card" style="animation-delay:@(i * 130)ms">
+                                <img src="art/@(u.CardId).webp" alt="" />
+                                <span>
+                                    <b>☠ @u.Name</b>
+                                    <small>@u.Era.ToDisplayName() · @u.Reason</small>
+                                </span>
+                            </div>
+                        }
+                    }
+                </div>
+            </section>
+            <section class="battle-group">
+                <h3>🔴 Ztráty hráče 2 (@Player2Name)</h3>
+                <div id="losses1">
+                    @if (Battle.Casualties[1].Count == 0)
+                    {
+                        <p style="color:#91d4ad">✓ Žádné ztráty</p>
+                    }
+                    else
+                    {
+                        @for (int i = 0; i < Battle.Casualties[1].Count; i++)
+                        {
+                            var u = Battle.Casualties[1][i];
+                            <div class="lost-card" style="animation-delay:@(i * 130)ms">
+                                <img src="art/@(u.CardId).webp" alt="" />
+                                <span>
+                                    <b>☠ @u.Name</b>
+                                    <small>@u.Era.ToDisplayName() · @u.Reason</small>
+                                </span>
+                            </div>
+                        }
+                    }
+                </div>
+            </section>
+        </div>
+        <h3>Průběh střetu</h3>
+        <div class="battle-events" id="battleEvents">
+            @foreach (var ev in Battle.Events)
+            {
+                <div>@ev</div>
+            }
+        </div>
+        <div class="battle-footer">
+            <small>Poškození a časové kolapsy se vyhodnotily současně.</small>
+            <button class="primary" @onclick="OnContinue">Pokračovat →</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required BattleReport Battle { get; set; }
+    [Parameter] public int Round { get; set; }
+    [Parameter] public string Player1Name { get; set; } = "Hráč 1";
+    [Parameter] public string Player2Name { get; set; } = "Hráč 2";
+    [Parameter] public EventCallback OnContinue { get; set; }
+}

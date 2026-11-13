@@ -1,0 +1,931 @@
+﻿@page "/"
+@implements IDisposable
+@inject LobbyService Lobby
+@inject CatalogService Catalog
+@inject PlayerSession Session
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>FRAKTURA v @AppVersion.Full</PageTitle>
+
+<header>
+    <div>
+        <h1>✦ FRAKTURA <span style="font-size:12px;color:#aab4d1">v @AppVersion.Full · Online aréna</span></h1>
+        <small>Online hra pro dva hráče</small>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+        @if (Session.IsRegistered)
+        {
+            <span class="pill" style="padding:5px 10px;font-size:12px">🔐 Účet: <b>@Session.PlayerName</b></span>
+        }
+        @if (_view.Status == LobbyStatus.InGame)
+        {
+            <button id="leave" @onclick="LeaveMatch">Opustit zápas</button>
+        }
+    </div>
+</header>
+
+@if (_view.Status != LobbyStatus.InGame)
+{
+    <section id="lobby" class="lobby">
+        <h2>Online lobby</h2>
+
+        <div class="actions" style="margin-bottom:14px">
+            <button class="@(_authTab == AuthTab.Guest ? "primary" : "")" @onclick="() => _authTab = AuthTab.Guest">Rychlá hra (Host)</button>
+            <button class="@(_authTab == AuthTab.Login ? "primary" : "")" @onclick="() => _authTab = AuthTab.Login">Přihlášení</button>
+            <button class="@(_authTab == AuthTab.Register ? "primary" : "")" @onclick="() => _authTab = AuthTab.Register">Registrace účtu</button>
+        </div>
+
+        @if (_authTab != AuthTab.Guest)
+        {
+            <div class="auth-box">
+                <label>Uživatelské jméno</label>
+                <input @bind="Session.PlayerName" maxlength="24" placeholder="Zadej jméno (1–24 znaků)" disabled="@IsWaiting" />
+                <label style="margin-top:8px">Heslo</label>
+                <input type="password" @bind="_passwordInput" placeholder="Zadej heslo (min. 4 znaky)" disabled="@IsWaiting" />
+                <div class="actions">
+                    @if (_authTab == AuthTab.Login)
+                    {
+                        <button class="primary" @onclick="HandleLogin">Přihlásit se</button>
+                    }
+                    else
+                    {
+                        <button class="primary" @onclick="HandleRegister">Vytvořit účet</button>
+                    }
+                    @if (Session.IsRegistered)
+                    {
+                        <button @onclick="HandleLogout">Odhlásit</button>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <label for="playerName">Jméno hráče</label>
+            <input id="playerName" @bind="Session.PlayerName" maxlength="24" autocomplete="nickname" placeholder="Zadej jméno" disabled="@IsWaiting" />
+        }
+
+        <div class="actions" id="lobbyActions">
+            @if (!IsWaiting && string.IsNullOrEmpty(InviteRoomId))
+            {
+                <button class="primary" id="findMatch" @onclick="FindRandomMatch">Najít náhodného soupeře</button>
+                <button id="privateMatch" @onclick="CreatePrivate">Vytvořit soukromý zápas</button>
+            }
+            @if (!IsWaiting && !string.IsNullOrEmpty(InviteRoomId))
+            {
+                <button class="primary" id="joinMatch" @onclick="JoinInvitedMatch">Připojit se k zápasu</button>
+                <a id="backToLobby" href="/" class="btn-link">Zpět do lobby</a>
+            }
+            @if (IsWaiting)
+            {
+                <button id="cancelWait" @onclick="LeaveMatch">Zrušit čekání</button>
+            }
+        </div>
+
+        <div id="lobbyStatus" role="status">@GetLobbyStatusText()</div>
+
+        @if (_view.Status == LobbyStatus.PrivateWaiting && !string.IsNullOrEmpty(_view.RoomId))
+        {
+            <div id="inviteBox">
+                <label for="inviteLink">Odkaz pro soupeře</label>
+                <input id="inviteLink" readonly value="@GetInviteUrl(_view.RoomId)" />
+                <button id="copyInvite" @onclick="CopyInviteLink">Zkopírovat</button>
+            </div>
+        }
+    </section>
+}
+else if (_view.Engine is { } engine)
+{
+    var state = engine.State;
+    int viewer = _view.Seat;
+    int opponentIdx = GameEngine.OpponentOf(viewer);
+    bool actionable = state.ActivePlayerIndex == viewer && engine.PendingBattle is null && !state.IsFinished;
+    var myPlayer = state.Players[viewer];
+    var turnActions = actionable ? engine.TurnActions : [];
+    var visibleUnitInstanceIds = myPlayer.Units.Select(u => u.InstanceId).ToHashSet();
+    var recallableEvents = turnActions.Where(p => !visibleUnitInstanceIds.Contains(p.InstanceId)).ToList();
+
+    <main>
+        <div id="onlineStatus" class="pill" role="status">
+            @GetOnlineHeaderStatus(engine)
+        </div>
+
+        <div class="stats" id="stats">
+            <div class="pill">Kolo <b>@state.Round/10</b></div>
+            <div class="pill">Na tahu: <b>Hráč @(state.ActivePlayerIndex + 1) (@_view.Names.ElementAtOrDefault(state.ActivePlayerIndex))</b></div>
+            <div class="pill">⚡ Energie: <b>@state.Energy</b></div>
+            <div class="pill">❤️ Hráč 1 (@_view.Names.ElementAtOrDefault(0)): <b>@state.Players[0].Stability</b></div>
+            <div class="pill">❤️ Hráč 2 (@_view.Names.ElementAtOrDefault(1)): <b>@state.Players[1].Stability</b></div>
+        </div>
+
+        <div id="message">@(_localMessage ?? engine.LastMessage)</div>
+
+        <div class="board" id="board">
+            @foreach (var era in EraTypeExtensions.All)
+            {
+                var currentEra = era;
+                var enemyUnits = engine.GetUnitsInEra(opponentIdx, currentEra);
+                var ownUnits = engine.GetUnitsInEra(viewer, currentEra);
+                bool isValidEraDrop = IsEraValidDropTarget(engine, viewer, currentEra);
+
+                <section class="lane @(isValidEraDrop ? "valid-drop" : "")"
+                         style="@(_selectedEra == currentEra ? "border-color:#e6be6a;" : "")"
+                         ondragover="event?.preventDefault();"
+                         @ondrop="() => OnDropOnEra(currentEra)">
+
+                    <h3 @onclick="() => SelectEra(currentEra)" style="cursor:pointer">
+                        @currentEra.ToDisplayName() @(_selectedEra == currentEra ? "◆" : "")
+                    </h3>
+
+                    <div class="side enemy" @onclick="() => OnOwnSideClicked(currentEra)">
+                        @if (enemyUnits.Count == 0)
+                        {
+                            <small>Bez jednotek</small>
+                        }
+                        else
+                        {
+                            @foreach (var u in enemyUnits)
+                            {
+                                <UnitView Unit="u"
+                                          Card="Catalog.Get(u.CardId)"
+                                          CurrentRound="state.Round"
+                                          Controllable="false"
+                                          Editable="false"
+                                          OnClick="() => SelectBoardUnit(opponentIdx, u.Id)" />
+                            }
+                        }
+                        @if (state.Players[opponentIdx].HasActiveScar(currentEra, state.Round))
+                        {
+                            <small>🩸 Jizva</small>
+                        }
+                    </div>
+
+                    <div class="divider" @onclick="() => SelectEra(currentEra)" style="cursor:pointer">
+                        ⬍ Vybrat období
+                    </div>
+
+                    <div class="side own dropzone @(isValidEraDrop ? "valid-drop" : "")"
+                         @onclick="() => OnOwnSideClicked(currentEra)"
+                         ondragover="event?.preventDefault();"
+                         @ondrop="() => OnDropOnOwnSide(currentEra)"
+                         @ondrop:stopPropagation="true">
+                        @if (ownUnits.Count == 0)
+                        {
+                            <small>⬇ Sem polož kartu (nebo sem klikni)</small>
+                        }
+                        else
+                        {
+                            @foreach (var u in ownUnits)
+                            {
+                                bool editable = actionable && engine.TurnActions.Any(play => play.InstanceId == u.InstanceId);
+                                bool isAnchorTarget = IsUnitValidAnchorTarget(engine, viewer, viewer, u);
+
+                                <UnitView Unit="u"
+                                          Card="Catalog.Get(u.CardId)"
+                                          CurrentRound="state.Round"
+                                          IsSelected="@(_selectedUnitId == u.Id)"
+                                          Controllable="actionable"
+                                          Editable="editable"
+                                          IsAnchorDropTarget="isAnchorTarget"
+                                          OnClick="() => SelectBoardUnit(viewer, u.Id)"
+                                          OnReturnClick="() => ReturnCardAction(u.InstanceId)"
+                                          OnDragStart="() => StartBoardUnitDrag(u, editable)"
+                                          OnDragEnd="ClearDragState"
+                                          OnDrop="() => OnDropOnUnit(viewer, u)" />
+                            }
+                        }
+                        @if (state.Players[viewer].HasActiveScar(currentEra, state.Round))
+                        {
+                            <small>🩸 Jizva</small>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+
+        <div class="actions">
+            <button class="primary" disabled="@(!actionable)" @onclick="PlaySelectedButton">Vyložit vybranou kartu</button>
+            <button disabled="@(!actionable)" @onclick="() => MoveOrder(-1)">↑ Posunout v pořadí</button>
+            <button disabled="@(!actionable)" @onclick="() => MoveOrder(1)">↓ Posunout v pořadí</button>
+            <button disabled="@(!actionable)" @onclick="EndTurnButton">Ukončit tah →</button>
+        </div>
+
+        <h3>Tvoje ruka <small id="handcount">(@myPlayer.Hand.Count karet)</small></h3>
+        <div class="return-zone @(_draggingReturnInstanceId is not null ? "order-target" : "")"
+             id="returnZone"
+             ondragover="event?.preventDefault();"
+             @ondrop="OnDropToReturnZone">
+            <small>Sem přetáhni kartu zahranou v tomto tahu, pokud ji chceš vrátit (nebo klikni na „↩ Vrátit do ruky“ přímo na kartě).</small>
+            <div class="hand" id="hand">
+                @if (myPlayer.Hand.Count == 0)
+                {
+                    <p>Nemáš žádné karty.</p>
+                }
+                else
+                {
+                    @for (int i = 0; i < myPlayer.Hand.Count; i++)
+                    {
+                        int cardIndex = i;
+                        var inst = myPlayer.Hand[cardIndex];
+                        var card = Catalog.Get(inst.CardId);
+
+                        <CardView Card="card"
+                                  IsSelected="@(_selectedCardIndex == cardIndex)"
+                                  Actionable="actionable"
+                                  OnSelect="() => SelectHandCard(cardIndex)"
+                                  OnQuickPlay="() => QuickPlayCard(cardIndex)"
+                                  OnDragStart="() => StartHandCardDrag(cardIndex)"
+                                  OnDragEnd="ClearDragState" />
+                    }
+                }
+            </div>
+        </div>
+
+        <section id="playedEvents" aria-labelledby="playedTitle">
+            <h3 id="playedTitle">Události tohoto tahu</h3>
+            <p>Kliknutím nebo přetažením do ruky zrušíš zahranou kartu.</p>
+            <div id="playedCards">
+                @if (recallableEvents.Count == 0)
+                {
+                    <small>Zatím žádná událost.</small>
+                }
+                else
+                {
+                    @foreach (var play in recallableEvents)
+                    {
+                        var card = Catalog.Get(play.CardId);
+                        <span class="played-event"
+                              draggable="true"
+                              title="Kliknutím nebo přetažením do ruky vrátíš kartu"
+                              @onclick="() => ReturnCardAction(play.InstanceId)"
+                              @ondragstart="() => StartPlayedEventDrag(play.InstanceId)"
+                              @ondragend="ClearDragState">
+                            @card.Name
+                            <span class="editable-tag">↩ Vrátit do ruky</span>
+                        </span>
+                    }
+                }
+            </div>
+        </section>
+
+        <h3>Historie zápasu</h3>
+        <div class="log" id="log">
+            @foreach (var entry in state.Log)
+            {
+                <div>@entry</div>
+            }
+        </div>
+
+        <details class="help">
+            <summary>Pravidla a ovládání</summary>
+            <p>V online zápase se hráči střídají v tazích. Přetáhni kartu z ruky na vlastní bojiště v povoleném období. Alternativně kartu vyber, klepni na období a zvol „Vyložit“. Jednotky se mohou vykládat jen do období označených na kartě. Přetáhni vlastní jednotku na jinou jednotku ve stejném období. Přesune se na její místo v pořadí a mezilehlé jednotky se posunou. Jednotku vyloženou v tomto tahu můžeš také přetáhnout do jiného povoleného období, pokud tam máš volné místo a nebrání tomu jizva. Kartu zahranou během vlastního tahu můžeš přetáhnout zpět do ruky. Vrátí se její cena a zruší se její účinky. Pokud na ní závisí pozdější zahraná karta, která už nejde zahrát, vrátí se i ta. Jednotku můžeš také vybrat a posunout tlačítky ↑ / ↓. Na konci společného kola se jednotky automaticky spárují podle pořadí a současně si udělí poškození. Následuje přehled ztrát s animací a výpisem událostí; další kolo se spustí až po potvrzení. Jednotky vyložené v tomto kole se ještě neúčastní boje.</p>
+            <p>Na začátku každého společného kola se přeživší jednotky šíří Minulost → Přítomnost → Budoucnost (nejvýše jeden krok za kolo). Při přechodu síla roste ×1,5 (zaokrouhleno nahoru) a v Budoucnosti se může aktivovat zvláštní schopnost. Zničení staršího projevu okamžitě odstraní neukotvené mladší projevy. Ukotvený projev přežije přepsání a může dál šířit. Každý projev má samostatné životy. Limit jsou tři projevy hráče na období.</p>
+            <p>Časovou kotvu přetáhni přímo na vlastní projev bez kotvy. Trhlinu času pusť do období, které chceš soupeři zablokovat. Obnovu kontinuity a Fantoma času zahraješ dvojklikem na kartu v ruce. Zahrané události můžeš během tahu přetáhnout z pole pod rukou zpět do ruky. Vrah paradoxu se smí vyložit jen do Budoucnosti. Vyžaduje vlastní neukotvený projev v Minulosti jako oběť a nepřátelský neukotvený projev v Minulosti se silou ≤ 4. Vytvoří jizvu na straně oběti i cíle v Minulosti na příští společné kolo. Fantom se objeví náhodně v jednom ze tří období, nešíří se a po dvou společných kolech zaniká. Kotva je samostatná karta v ruce, stojí 3 energie a chrání vybraný projev před přepsáním, nikoli před útokem.</p>
+            <p>Každý hráč má 20 stability, balíček 32 karet a počáteční ruku 4. Energie začíná na 3 a postupně roste do 7. Automatický souboj nastává po tahu obou hráčů; čerstvé projevy nebojují. Při nerovném počtu připravených jednotek každá nespárovaná jednotka způsobí 1 poškození stability. Po 10 společných kolech vyhrává hráč s vyšší stabilitou, při shodě rozhodne součet síly živých projevů.</p>
+        </details>
+    </main>
+
+    @if (engine.PendingBattle is { } battle)
+    {
+        <BattleModal Battle="battle"
+                     Round="state.Round"
+                     Player1Name="@(_view.Names.ElementAtOrDefault(0) ?? "Hráč 1")"
+                     Player2Name="@(_view.Names.ElementAtOrDefault(1) ?? "Hráč 2")"
+                     OnContinue="ContinueAfterBattleButton" />
+    }
+
+    @if (_showTargetDialog && _pendingPlayCardInstanceId is not null)
+    {
+        <div class="overlay">
+            <div class="modal">
+                <h2>@_targetDialogTitle</h2>
+                <p>@_targetDialogSubtitle</p>
+                <div style="display:flex;flex-direction:column;gap:8px;margin:14px 0">
+                    @foreach (var candidate in _targetCandidates)
+                    {
+                        var def = Catalog.Get(candidate.CardId);
+                        <button @onclick="() => SelectDialogCandidate(candidate)">
+                            @def.Name (síla @candidate.Power, ♥ @candidate.Hp, @candidate.Era.ToDisplayName()) [@candidate.ShortId]
+                        </button>
+                    }
+                </div>
+                <button @onclick="CancelTargetDialog">Zrušit</button>
+            </div>
+        </div>
+    }
+}
+
+<footer>FRAKTURA – experimentální pravidla v @AppVersion.Full · Online prototyp</footer>
+
+@code {
+    [SupplyParameterFromQuery(Name = "room")]
+    public string? InviteRoomId { get; set; }
+
+    private LobbySnapshot _view = new() { Status = LobbyStatus.Lobby };
+    private AuthTab _authTab = AuthTab.Guest;
+    private string _passwordInput = string.Empty;
+    private string? _lobbyError;
+    private string? _localMessage;
+
+    private int? _selectedCardIndex;
+    private EraType _selectedEra = EraType.Past;
+    private string? _selectedUnitId;
+
+    private int? _draggedHandCardIndex;
+    private string? _draggedBoardUnitId;
+    private string? _draggingReturnInstanceId;
+
+    private bool _showTargetDialog;
+    private string _targetDialogTitle = string.Empty;
+    private string _targetDialogSubtitle = string.Empty;
+    private string? _pendingPlayCardInstanceId;
+    private string? _pendingParadoxSacrificeId;
+    private string _dialogStep = string.Empty;
+    private List<UnitManifestation> _targetCandidates = [];
+
+    private bool IsWaiting => _view.Status is LobbyStatus.Queue or LobbyStatus.PrivateWaiting;
+
+    protected override void OnInitialized()
+    {
+        Lobby.OnStateChanged += HandleServerStateChanged;
+        _view = Lobby.GetView(Session.Token);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                string? savedToken = await JS.InvokeAsync<string?>("sessionStorage.getItem", "fraktura-player");
+                string? savedName = await JS.InvokeAsync<string?>("localStorage.getItem", "fraktura-name");
+
+                Session.RestoreFromStorage(savedToken, savedName);
+                await SaveTokenToStorageAsync();
+
+                _view = Lobby.GetView(Session.Token);
+                StateHasChanged();
+            }
+            catch
+            {
+                // Ignorováno při prerenderingu nebo odpojení
+            }
+        }
+    }
+
+    private void HandleServerStateChanged()
+    {
+        InvokeAsync(() =>
+        {
+            _view = Lobby.GetView(Session.Token);
+            StateHasChanged();
+        });
+    }
+
+    private async Task SaveTokenToStorageAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("sessionStorage.setItem", "fraktura-player", Session.Token);
+        }
+        catch
+        {
+            // Ošetření BL0016 při odpojení klienta
+        }
+    }
+
+    private async Task SaveNameToStorageAsync()
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(Session.PlayerName))
+                await JS.InvokeVoidAsync("localStorage.setItem", "fraktura-name", Session.PlayerName.Trim());
+        }
+        catch
+        {
+            // Ošetření BL0016 při odpojení klienta
+        }
+    }
+
+    private async Task HandleRegister()
+    {
+        var res = Auth.Register(Session.PlayerName, _passwordInput);
+        if (!res.Succeeded || res.Account is null)
+        {
+            _lobbyError = res.ErrorMessage;
+            return;
+        }
+        Session.SignIn(res.Account);
+        await SaveTokenToStorageAsync();
+        await SaveNameToStorageAsync();
+        _lobbyError = $"Účet {res.Account.Username} byl zaregistrován a přihlášen.";
+        _view = Lobby.GetView(Session.Token);
+    }
+
+    private async Task HandleLogin()
+    {
+        var res = Auth.Login(Session.PlayerName, _passwordInput);
+        if (!res.Succeeded || res.Account is null)
+        {
+            _lobbyError = res.ErrorMessage;
+            return;
+        }
+        Session.SignIn(res.Account);
+        await SaveTokenToStorageAsync();
+        await SaveNameToStorageAsync();
+        _lobbyError = $"Přihlášen jako {res.Account.Username}.";
+        _view = Lobby.GetView(Session.Token);
+    }
+
+    private async Task HandleLogout()
+    {
+        Lobby.Leave(Session.Token);
+        Session.SignOutToGuest();
+        await SaveTokenToStorageAsync();
+        _lobbyError = "Byl jsi odhlášen.";
+        _view = Lobby.GetView(Session.Token);
+    }
+
+    private async Task FindRandomMatch()
+    {
+        _lobbyError = null;
+        await SaveNameToStorageAsync();
+        var (err, next) = Lobby.FindMatch(Session.Token, Session.PlayerName);
+        _lobbyError = err;
+        _view = next;
+    }
+
+    private async Task CreatePrivate()
+    {
+        _lobbyError = null;
+        await SaveNameToStorageAsync();
+        var (err, next) = Lobby.CreatePrivateMatch(Session.Token, Session.PlayerName);
+        _lobbyError = err;
+        _view = next;
+    }
+
+    private async Task JoinInvitedMatch()
+    {
+        _lobbyError = null;
+        await SaveNameToStorageAsync();
+        var (err, next) = Lobby.JoinPrivateMatch(Session.Token, Session.PlayerName, InviteRoomId);
+        _lobbyError = err;
+        _view = next;
+        if (err is null)
+        {
+            Nav.NavigateTo("/", replace: true);
+        }
+    }
+
+    private void LeaveMatch()
+    {
+        _selectedCardIndex = null;
+        _selectedUnitId = null;
+        _localMessage = null;
+        _view = Lobby.Leave(Session.Token);
+    }
+
+    private string GetInviteUrl(string roomId) =>
+        Nav.ToAbsoluteUri($"/?room={Uri.EscapeDataString(roomId)}").ToString();
+
+    private async Task CopyInviteLink()
+    {
+        if (string.IsNullOrEmpty(_view.RoomId))
+            return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", GetInviteUrl(_view.RoomId));
+            _lobbyError = "Odkaz zkopírován.";
+        }
+        catch
+        {
+            _lobbyError = "Zkopíruj odkaz ručně z pole výše.";
+        }
+    }
+
+    private string GetLobbyStatusText()
+    {
+        if (!string.IsNullOrEmpty(_lobbyError))
+            return _lobbyError;
+        if (_view.Status == LobbyStatus.Queue)
+            return "Hledám soupeře, který právě čeká na zápas…";
+        if (_view.Status == LobbyStatus.PrivateWaiting)
+            return "Pošli odkaz soupeři. Zápas začne, až se připojí.";
+        if (!string.IsNullOrEmpty(InviteRoomId))
+            return "Máš pozvánku do soukromého zápasu.";
+        return string.Empty;
+    }
+
+    private string GetOnlineHeaderStatus(GameEngine engine)
+    {
+        string first = _view.Names.ElementAtOrDefault(0) ?? "Hráč 1";
+        string second = _view.Names.ElementAtOrDefault(1) ?? "Hráč 2";
+        string names = $"{first} (hráč 1) × {second} (hráč 2)";
+        if (engine.State.IsFinished)
+            return names;
+        if (engine.PendingBattle is not null)
+            return $"{names} · Vyhodnocení kola";
+        bool myTurn = engine.State.ActivePlayerIndex == _view.Seat;
+        string activeName = _view.Names.ElementAtOrDefault(engine.State.ActivePlayerIndex) ?? "Soupeř";
+        return $"{names} · {(myTurn ? "Jsi na tahu" : $"Na tahu je {activeName}")}";
+    }
+
+    private void SelectEra(EraType era)
+    {
+        _selectedEra = era;
+        _localMessage = $"Vybráno období: {era.ToDisplayName()}.";
+    }
+
+    private void OnOwnSideClicked(EraType era)
+    {
+        _selectedEra = era;
+        if (_view.Engine is not { } engine)
+            return;
+
+        if (_selectedCardIndex is not null)
+        {
+            PlaySelectedButton();
+            return;
+        }
+
+        if (_selectedUnitId is not null)
+        {
+            var unit = engine.ActivePlayer.Units.FirstOrDefault(u => u.Id == _selectedUnitId);
+            if (unit is not null && unit.Era != era && engine.CanMoveUnit(unit, era))
+            {
+                _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.MoveUnitEra, id: unit.Id, era: era);
+                _selectedUnitId = $"{unit.InstanceId}_t{(int)era}";
+                return;
+            }
+        }
+
+        _localMessage = $"Vybráno období: {era.ToDisplayName()}.";
+    }
+
+    private void SelectHandCard(int index)
+    {
+        if (_view.Engine is not { } engine)
+            return;
+        var hand = engine.State.Players[_view.Seat].Hand;
+        if (index < 0 || index >= hand.Count)
+            return;
+
+        var card = Catalog.Get(hand[index].CardId);
+        _selectedCardIndex = index;
+        _selectedUnitId = null;
+        _localMessage = card.IsQuickCard
+            ? $"Dvojklikem zahraješ kartu {card.Name}."
+            : $"Vybrána karta {card.Name}. Klikni na bojiště v povoleném období (nebo kartu přetáhni).";
+    }
+
+    private void QuickPlayCard(int index)
+    {
+        if (_view.Engine is not { } engine)
+            return;
+        var hand = engine.State.Players[_view.Seat].Hand;
+        if (index < 0 || index >= hand.Count)
+            return;
+
+        var card = Catalog.Get(hand[index].CardId);
+        if (!card.IsQuickCard)
+            return;
+
+        _selectedCardIndex = index;
+        PlaySelectedButton();
+    }
+
+    private void SelectBoardUnit(int ownerSeat, string unitId)
+    {
+        if (_view.Engine is not { } engine || engine.State.IsFinished)
+            return;
+
+        if (ownerSeat != _view.Seat || engine.State.ActivePlayerIndex != _view.Seat)
+        {
+            _localMessage = "Vyber svou jednotku pro změnu pořadí.";
+            return;
+        }
+
+        if (_selectedCardIndex is { } idx && idx >= 0 && idx < engine.ActivePlayer.Hand.Count)
+        {
+            var handInst = engine.ActivePlayer.Hand[idx];
+            if (handInst.CardId == "anchor")
+            {
+                _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.PlayCard, id: handInst.InstanceId, era: _selectedEra, unitId: unitId);
+                _selectedCardIndex = null;
+                return;
+            }
+        }
+
+        _selectedUnitId = unitId;
+        _selectedCardIndex = null;
+        _localMessage = "Jednotka vybrána. Šipkami ↑/↓ změň pořadí, klikni na jiné období pro přesun, nebo klikni na ↩ Vrátit do ruky.";
+    }
+
+    private void MoveOrder(int direction)
+    {
+        if (_view.Engine is not { } engine || _selectedUnitId is null)
+        {
+            _localMessage = "Nejdříve vyber svou jednotku.";
+            return;
+        }
+
+        var unit = engine.ActivePlayer.Units.FirstOrDefault(u => u.Id == _selectedUnitId);
+        if (unit is null)
+            return;
+
+        var lane = engine.GetUnitsInEra(_view.Seat, unit.Era);
+        int targetIdx = lane.IndexOf(unit) + direction;
+        if (targetIdx < 0 || targetIdx >= lane.Count)
+        {
+            _localMessage = "Jednotku nelze posunout dále.";
+            return;
+        }
+
+        string? err = Lobby.PerformGameAction(Session.Token, TurnActionType.ReorderUnit, id: unit.Id, targetUnitId: lane[targetIdx].Id);
+        _localMessage = err;
+    }
+
+    private void PlaySelectedButton()
+    {
+        if (_view.Engine is not { } engine)
+            return;
+
+        if (_selectedCardIndex is null)
+        {
+            _localMessage = "Nejdříve vyber kartu.";
+            return;
+        }
+
+        var hand = engine.State.Players[_view.Seat].Hand;
+        if (_selectedCardIndex.Value < 0 || _selectedCardIndex.Value >= hand.Count)
+            return;
+
+        var inst = hand[_selectedCardIndex.Value];
+        var card = Catalog.Get(inst.CardId);
+
+        if (engine.State.Energy < card.Cost)
+        {
+            _localMessage = "Nedostatek energie.";
+            return;
+        }
+
+        if (!card.IsQuickCard && !card.Eras.Contains(_selectedEra))
+        {
+            _localMessage = "Tuto kartu nelze vyložit do zvoleného období.";
+            return;
+        }
+
+        if (card.Id == "anchor")
+        {
+            var eligible = engine.ActivePlayer.Units.Where(u => !u.IsAnchored && !u.IsPhantom).ToList();
+            if (eligible.Count == 0)
+            {
+                _localMessage = "Nemáš vhodný projev pro ukotvení.";
+                return;
+            }
+            _pendingPlayCardInstanceId = inst.InstanceId;
+            _dialogStep = "anchor";
+            _targetDialogTitle = "Časová kotva";
+            _targetDialogSubtitle = "Vyber vlastní neukotvený projev k ukotvení:";
+            _targetCandidates = eligible;
+            _showTargetDialog = true;
+            return;
+        }
+
+        if (card.IsParadox)
+        {
+            var own = engine.GetUnitsInEra(_view.Seat, EraType.Past).Where(u => !u.IsAnchored).ToList();
+            var foe = engine.GetUnitsInEra(GameEngine.OpponentOf(_view.Seat), EraType.Past).Where(u => !u.IsAnchored && u.Power <= 4).ToList();
+            if (own.Count == 0 || foe.Count == 0)
+            {
+                _localMessage = "Paradox vyžaduje vlastní oběť i platný nepřátelský cíl v Minulosti.";
+                return;
+            }
+            _pendingPlayCardInstanceId = inst.InstanceId;
+            _dialogStep = "paradox-sac";
+            _targetDialogTitle = "Vrah paradoxu (1/2)";
+            _targetDialogSubtitle = "Vyber vlastní neukotvenou jednotku k obětování v Minulosti:";
+            _targetCandidates = own;
+            _showTargetDialog = true;
+            return;
+        }
+
+        string? err = Lobby.PerformGameAction(Session.Token, TurnActionType.PlayCard, id: inst.InstanceId, era: _selectedEra);
+        _selectedCardIndex = null;
+        _localMessage = err;
+    }
+
+    private void SelectDialogCandidate(UnitManifestation chosen)
+    {
+        if (_view.Engine is not { } engine || _pendingPlayCardInstanceId is null)
+            return;
+
+        if (_dialogStep == "anchor")
+        {
+            _showTargetDialog = false;
+            string? err = Lobby.PerformGameAction(Session.Token, TurnActionType.PlayCard, id: _pendingPlayCardInstanceId, era: _selectedEra, unitId: chosen.Id);
+            _pendingPlayCardInstanceId = null;
+            _selectedCardIndex = null;
+            _localMessage = err;
+        }
+        else if (_dialogStep == "paradox-sac")
+        {
+            _pendingParadoxSacrificeId = chosen.Id;
+            var foe = engine.GetUnitsInEra(GameEngine.OpponentOf(_view.Seat), EraType.Past).Where(u => !u.IsAnchored && u.Power <= 4).ToList();
+            _dialogStep = "paradox-target";
+            _targetDialogTitle = "Vrah paradoxu (2/2)";
+            _targetDialogSubtitle = "Vyber nepřátelský cíl (síla ≤ 4) v Minulosti:";
+            _targetCandidates = foe;
+        }
+        else if (_dialogStep == "paradox-target")
+        {
+            _showTargetDialog = false;
+            string? err = Lobby.PerformGameAction(
+                Session.Token,
+                TurnActionType.PlayCard,
+                id: _pendingPlayCardInstanceId,
+                era: EraType.Future,
+                sacrificeUnitId: _pendingParadoxSacrificeId,
+                targetUnitId: chosen.Id);
+            _pendingPlayCardInstanceId = null;
+            _pendingParadoxSacrificeId = null;
+            _selectedCardIndex = null;
+            _localMessage = err;
+        }
+    }
+
+    private void CancelTargetDialog()
+    {
+        _showTargetDialog = false;
+        _pendingPlayCardInstanceId = null;
+        _pendingParadoxSacrificeId = null;
+    }
+
+    private void EndTurnButton()
+    {
+        _selectedCardIndex = null;
+        _selectedUnitId = null;
+        _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.EndTurn);
+    }
+
+    private void ContinueAfterBattleButton()
+    {
+        _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.ContinueAfterBattle);
+    }
+
+    private void ReturnCardAction(string instanceId)
+    {
+        _selectedUnitId = null;
+        _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.ReturnCard, id: instanceId);
+    }
+
+    private void StartHandCardDrag(int cardIndex)
+    {
+        _selectedCardIndex = cardIndex;
+        _draggedHandCardIndex = cardIndex;
+        _draggedBoardUnitId = null;
+        _draggingReturnInstanceId = null;
+    }
+
+    private void StartBoardUnitDrag(UnitManifestation unit, bool editable)
+    {
+        _draggedHandCardIndex = null;
+        _draggedBoardUnitId = unit.Id;
+        _draggingReturnInstanceId = editable ? unit.InstanceId : null;
+    }
+
+    private void StartPlayedEventDrag(string instanceId)
+    {
+        _draggedHandCardIndex = null;
+        _draggedBoardUnitId = null;
+        _draggingReturnInstanceId = instanceId;
+    }
+
+    private void ClearDragState()
+    {
+        _draggedHandCardIndex = null;
+        _draggedBoardUnitId = null;
+        _draggingReturnInstanceId = null;
+    }
+
+    private bool IsEraValidDropTarget(GameEngine engine, int viewer, EraType era)
+    {
+        if (engine.State.ActivePlayerIndex != viewer || engine.PendingBattle is not null || engine.State.IsFinished)
+            return false;
+
+        if (_draggedHandCardIndex is { } idx && idx >= 0 && idx < engine.ActivePlayer.Hand.Count)
+        {
+            var card = Catalog.Get(engine.ActivePlayer.Hand[idx].CardId);
+            if (engine.State.Energy < card.Cost || !card.Eras.Contains(era) || card.Id == "anchor")
+                return false;
+            if (card.Id == "scar")
+                return true;
+            return card.IsQuickCard || (engine.GetUnitsInEra(viewer, era).Count < 3 && !engine.ActivePlayer.HasActiveScar(era, engine.State.Round));
+        }
+
+        if (_draggedBoardUnitId is not null)
+        {
+            var unit = engine.ActivePlayer.Units.FirstOrDefault(u => u.Id == _draggedBoardUnitId);
+            return engine.CanMoveUnit(unit, era);
+        }
+
+        return false;
+    }
+
+    private bool IsUnitValidAnchorTarget(GameEngine engine, int ownerSeat, int viewerSeat, UnitManifestation u)
+    {
+        if (_draggedHandCardIndex is not { } idx || ownerSeat != viewerSeat || engine.State.ActivePlayerIndex != viewerSeat)
+            return false;
+        if (idx < 0 || idx >= engine.ActivePlayer.Hand.Count)
+            return false;
+        var card = Catalog.Get(engine.ActivePlayer.Hand[idx].CardId);
+        return card.Id == "anchor" && engine.State.Energy >= card.Cost && !u.IsAnchored && !u.IsPhantom;
+    }
+
+    private void OnDropOnEra(EraType era)
+    {
+        if (_view.Engine is not { } engine)
+            return;
+
+        if (_draggedHandCardIndex is { } idx && idx >= 0 && idx < engine.ActivePlayer.Hand.Count)
+        {
+            var inst = engine.ActivePlayer.Hand[idx];
+            var card = Catalog.Get(inst.CardId);
+            if (card.Id == "scar")
+            {
+                _selectedEra = era;
+                _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.PlayCard, id: inst.InstanceId, era: era);
+                _selectedCardIndex = null;
+            }
+        }
+        ClearDragState();
+    }
+
+    private void OnDropOnOwnSide(EraType era)
+    {
+        if (_view.Engine is not { } engine)
+            return;
+
+        if (_draggedHandCardIndex is { } idx && idx >= 0 && idx < engine.ActivePlayer.Hand.Count)
+        {
+            _selectedCardIndex = idx;
+            _selectedEra = era;
+            PlaySelectedButton();
+        }
+        else if (_draggedBoardUnitId is not null)
+        {
+            _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.MoveUnitEra, id: _draggedBoardUnitId, era: era);
+        }
+        ClearDragState();
+    }
+
+    private void OnDropOnUnit(int ownerSeat, UnitManifestation targetUnit)
+    {
+        if (_view.Engine is not { } engine || ownerSeat != _view.Seat)
+            return;
+
+        if (_draggedHandCardIndex is { } idx && idx >= 0 && idx < engine.ActivePlayer.Hand.Count)
+        {
+            var inst = engine.ActivePlayer.Hand[idx];
+            var card = Catalog.Get(inst.CardId);
+            if (card.Id == "anchor" && !targetUnit.IsAnchored && !targetUnit.IsPhantom)
+            {
+                _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.PlayCard, id: inst.InstanceId, era: targetUnit.Era, unitId: targetUnit.Id);
+                _selectedCardIndex = null;
+            }
+            else
+            {
+                _selectedCardIndex = idx;
+                _selectedEra = targetUnit.Era;
+                PlaySelectedButton();
+            }
+        }
+        else if (_draggedBoardUnitId is not null && _draggedBoardUnitId != targetUnit.Id)
+        {
+            var sourceUnit = engine.ActivePlayer.Units.FirstOrDefault(u => u.Id == _draggedBoardUnitId);
+            if (sourceUnit is not null)
+            {
+                if (sourceUnit.Era == targetUnit.Era)
+                    _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.ReorderUnit, id: sourceUnit.Id, targetUnitId: targetUnit.Id);
+                else if (engine.CanMoveUnit(sourceUnit, targetUnit.Era))
+                    _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.MoveUnitEra, id: sourceUnit.Id, era: targetUnit.Era);
+            }
+        }
+        ClearDragState();
+    }
+
+    private void OnDropToReturnZone()
+    {
+        if (_draggingReturnInstanceId is not null)
+        {
+            _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.ReturnCard, id: _draggingReturnInstanceId);
+        }
+        ClearDragState();
+    }
+
+    public void Dispose()
+    {
+        Lobby.OnStateChanged -= HandleServerStateChanged;
+    }
+}

@@ -1,0 +1,42 @@
+﻿<div class="unit @(IsSelected ? "selected" : "") @(IsAnchorDropTarget ? "card-target" : "")"
+     draggable="@(Controllable ? "true" : "false")"
+     @onclick="OnClick"
+     @onclick:stopPropagation="true"
+     @ondragstart="OnDragStart"
+     @ondragend="OnDragEnd"
+     ondragover="event?.preventDefault();"
+     @ondrop="OnDrop"
+     @ondrop:stopPropagation="true">
+    <img class="unit-art" draggable="false" src="@Card.ArtPath" alt="" loading="lazy" />
+    <div class="name">@Card.Name</div>
+    <div class="mini">⚔ @Unit.Power · ♥ @Unit.Hp</div>
+    <div class="mini" title="Unikátní ID projevu">@Unit.ShortId</div>
+    <div class="tag">
+        @(Unit.IsAnchored ? "⚓ Kotva " : "")@(Unit.IsPhantom ? "👻 Fantom " : "")@(Unit.BornRound < CurrentRound ? "● Bojuje" : "○ Nová")
+    </div>
+    @if (Editable)
+    {
+        <span class="editable-tag"
+              title="Kliknutím nebo přetažením do ruky kartu vrátíš"
+              @onclick="OnReturnClick"
+              @onclick:stopPropagation="true">
+            ↩ Vrátit do ruky
+        </span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required UnitManifestation Unit { get; set; }
+    [Parameter, EditorRequired] public required Card Card { get; set; }
+    [Parameter] public int CurrentRound { get; set; }
+    [Parameter] public bool IsSelected { get; set; }
+    [Parameter] public bool Controllable { get; set; }
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public bool IsAnchorDropTarget { get; set; }
+
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public EventCallback OnReturnClick { get; set; }
+    [Parameter] public EventCallback OnDragStart { get; set; }
+    [Parameter] public EventCallback OnDragEnd { get; set; }
+    [Parameter] public EventCallback OnDrop { get; set; }
+}
