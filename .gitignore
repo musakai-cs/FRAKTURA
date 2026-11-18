@@ -1,0 +1,83 @@
+## =========================================================
+## Visual Studio / .NET / C# / Blazor
+## =========================================================
+
+# User-specific files
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Visual Studio cache & config directory
+.vs/
+.vscode/
+.idea/
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+[Oo]ut/
+
+# .NET Core / .NET 10 & 11 artifacts
+project.lock.json
+project.fragment.lock.json
+artifacts/
+PublishProfiles/
+*.nupkg
+*.snupkg
+
+# Test results & coverage
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.VisualState.xml
+TestResult.xml
+nunit-*.xml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# User Secrets & Environment variables
+secrets.json
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+
+## =========================================================
+## Docker & Containers
+## =========================================================
+docker-compose.override.yml
+.dockerignore.bak
+
+## =========================================================
+## Legacy Node.js (pro případ přechodu ve stejném repozitáři)
+## =========================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+## =========================================================
+## OS & Temporary Files
+## =========================================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*.swp
+*~

@@ -1,0 +1,22 @@
+﻿<div draggable="@(Actionable ? "true" : "false")"
+     class="card @(IsSelected ? "selected" : "")"
+     @onclick="OnSelect"
+     @ondblclick="OnQuickPlay"
+     @ondragstart="OnDragStart"
+     @ondragend="OnDragEnd">
+    <small>⚡ @Card.Cost · @(Card.IsQuickCard ? "Dvojklik" : string.Join(" / ", Card.Eras.Select(e => e.ToDisplayName())))</small>
+    <img class="card-art" draggable="false" src="@Card.ArtPath" alt="Ilustrace: @Card.Name" loading="lazy" />
+    <h4>@Card.Name</h4>
+    <p>@Card.Description</p>
+    <small>@(Card.IsSpell ? "Událost" : $"Síla {Card.Power} · Životy {Card.Hp}")</small>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required Card Card { get; set; }
+    [Parameter] public bool IsSelected { get; set; }
+    [Parameter] public bool Actionable { get; set; }
+    [Parameter] public EventCallback OnSelect { get; set; }
+    [Parameter] public EventCallback OnQuickPlay { get; set; }
+    [Parameter] public EventCallback OnDragStart { get; set; }
+    [Parameter] public EventCallback OnDragEnd { get; set; }
+}

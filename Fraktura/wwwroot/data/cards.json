@@ -1,0 +1,205 @@
+{
+  "starterDeck": [
+    "guardian",
+    "guardian",
+    "mage",
+    "mage",
+    "scout",
+    "scout",
+    "hunter",
+    "hunter",
+    "titan",
+    "titan",
+    "archivist",
+    "archivist",
+    "sentinel",
+    "sentinel",
+    "phantom",
+    "phantom",
+    "scar",
+    "scar",
+    "heal",
+    "heal",
+    "warden",
+    "anchor",
+    "oracle",
+    "paradox",
+    "epoch",
+    "epoch",
+    "assassin",
+    "assassin",
+    "root",
+    "root",
+    "lasttitan",
+    "lasttitan"
+  ],
+  "cards": [
+    {
+      "id": "guardian",
+      "name": "Prastarý strážce",
+      "cost": 2,
+      "power": 2,
+      "hp": 4,
+      "eras": [ "Past" ],
+      "description": "Budoucnost: získá štít +2 životy."
+    },
+    {
+      "id": "mage",
+      "name": "Chronomág",
+      "cost": 3,
+      "power": 2,
+      "hp": 3,
+      "eras": [ "Past", "Present" ],
+      "description": "Při příchodu do Budoucnosti: +1 energie."
+    },
+    {
+      "id": "scout",
+      "name": "Časový průzkumník",
+      "cost": 1,
+      "power": 1,
+      "hp": 2,
+      "eras": [ "Past", "Present" ],
+      "description": "Budoucnost: +2 síla."
+    },
+    {
+      "id": "hunter",
+      "name": "Lovec okamžiků",
+      "cost": 3,
+      "power": 3,
+      "hp": 3,
+      "eras": [ "Present", "Future" ],
+      "description": "Budoucnost: +1 síla."
+    },
+    {
+      "id": "titan",
+      "name": "Budoucí titán",
+      "cost": 5,
+      "power": 5,
+      "hp": 6,
+      "eras": [ "Future" ],
+      "description": "Silný okamžitý nástup. Nešíří se."
+    },
+    {
+      "id": "archivist",
+      "name": "Archivář ozvěn",
+      "cost": 2,
+      "power": 2,
+      "hp": 3,
+      "eras": [ "Past" ],
+      "description": "Při příchodu do Budoucnosti: dober kartu."
+    },
+    {
+      "id": "sentinel",
+      "name": "Hlídač trhlin",
+      "cost": 3,
+      "power": 3,
+      "hp": 4,
+      "eras": [ "Present" ],
+      "description": "Budoucnost: +1 život."
+    },
+    {
+      "id": "phantom",
+      "name": "Fantom času",
+      "cost": 2,
+      "power": 3,
+      "hp": 2,
+      "eras": [ "Past", "Present", "Future" ],
+      "description": "Náhodné období; nešíří se; zaniká po 2 kolech.",
+      "isPhantom": true
+    },
+    {
+      "id": "scar",
+      "name": "Trhlina času",
+      "cost": 2,
+      "power": 0,
+      "hp": 0,
+      "eras": [ "Past", "Present", "Future" ],
+      "description": "Vytvoř časovou jizvu na soupeřově straně zvoleného období do konce příštího společného kola.",
+      "isSpell": true
+    },
+    {
+      "id": "heal",
+      "name": "Obnova kontinuity",
+      "cost": 2,
+      "power": 0,
+      "hp": 0,
+      "eras": [ "Past", "Present", "Future" ],
+      "description": "Obnov 3 stability. Volba období není důležitá.",
+      "isSpell": true
+    },
+    {
+      "id": "warden",
+      "name": "Strážce hranice",
+      "cost": 2,
+      "power": 2,
+      "hp": 3,
+      "eras": [ "Present", "Future" ],
+      "description": "Při příchodu do Budoucnosti: +1 síla."
+    },
+    {
+      "id": "oracle",
+      "name": "Věštkyně trhlin",
+      "cost": 3,
+      "power": 2,
+      "hp": 4,
+      "eras": [ "Past", "Future" ],
+      "description": "Při příchodu do Budoucnosti: dober kartu."
+    },
+    {
+      "id": "anchor",
+      "name": "Časová kotva",
+      "cost": 3,
+      "power": 0,
+      "hp": 0,
+      "eras": [ "Past", "Present", "Future" ],
+      "description": "Vyber vlastní neukotvený projev. Ochrání jej před přepsáním historie (ne před přímým útokem).",
+      "isSpell": true
+    },
+    {
+      "id": "epoch",
+      "name": "Strážce epoch",
+      "cost": 3,
+      "power": 2,
+      "hp": 5,
+      "eras": [ "Past", "Present" ],
+      "description": "Při evoluci +1 život. V Budoucnosti získá další +1 život."
+    },
+    {
+      "id": "assassin",
+      "name": "Lovkyně paradoxů",
+      "cost": 3,
+      "power": 3,
+      "hp": 3,
+      "eras": [ "Present", "Future" ],
+      "description": "Při vyložení: udělí 1 poškození první nepřátelské jednotce ve stejné linii."
+    },
+    {
+      "id": "root",
+      "name": "Kořen času",
+      "cost": 2,
+      "power": 1,
+      "hp": 4,
+      "eras": [ "Past" ],
+      "description": "Při každé evoluci obnoví 1 stabilitu."
+    },
+    {
+      "id": "lasttitan",
+      "name": "Titán poslední éry",
+      "cost": 6,
+      "power": 6,
+      "hp": 6,
+      "eras": [ "Future" ],
+      "description": "Při vyložení: udělí 1 poškození všem nepřátelským projevům v Budoucnosti."
+    },
+    {
+      "id": "paradox",
+      "name": "Vrah paradoxu",
+      "cost": 5,
+      "power": 4,
+      "hp": 3,
+      "eras": [ "Future" ],
+      "description": "Obětuj vlastní neukotvený projev v Minulosti; eliminuj tam nepřátelský projev se silou ≤4. Jen 1× v balíčku.",
+      "isParadox": true
+    }
+  ]
+}
