@@ -4,9 +4,9 @@ namespace Fraktura.Models.Board;
 
 public sealed class UnitManifestation
 {
-    public required string Id { get; set; }
-    public required string InstanceId { get; init; }
-    public required string CardId { get; init; }
+    public string Id { get; set; } = string.Empty;
+    public string InstanceId { get; set; } = string.Empty;
+    public string CardId { get; set; } = string.Empty;
     public EraType Era { get; set; }
     public int Power { get; set; }
     public int Hp { get; set; }
@@ -17,9 +17,13 @@ public sealed class UnitManifestation
     public int BornRound { get; set; }
     public bool IsPhantom { get; set; }
 
-    public string ShortId => Id.Contains('_')
-        ? string.Join("_", Id.Split('_').TakeLast(2))
-        : Id;
+    public int PendingDamage { get; set; }
+    public bool IsAttacking { get; set; }
+    public bool HitStability { get; set; }
+    public DestructionType Destruction { get; set; } = DestructionType.None;
+    public bool IsExiting { get; set; }
+
+    public string ShortId => Id.Length > 8 ? Id[^8..] : Id;
 
     public UnitManifestation Clone() => new()
     {
@@ -34,6 +38,11 @@ public sealed class UnitManifestation
         IsReady = IsReady,
         HasAttacked = HasAttacked,
         BornRound = BornRound,
-        IsPhantom = IsPhantom
+        IsPhantom = IsPhantom,
+        PendingDamage = PendingDamage,
+        IsAttacking = IsAttacking,
+        HitStability = HitStability,
+        Destruction = Destruction,
+        IsExiting = IsExiting
     };
 }

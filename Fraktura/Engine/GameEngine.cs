@@ -15,6 +15,7 @@ public sealed class GameEngine
     public MatchState State { get; private set; } = new();
     public BattleReport? PendingBattle { get; private set; }
     public List<TurnActionRecord> TurnActions { get; private set; } = [];
+    public List<CasualtyRecord>[] LastRoundCasualties { get; private set; } = [[], []];
     public string LastMessage { get; private set; } = "Přetáhni kartu z ruky na své bojiště v povoleném období.";
 
     public GameEngine(CatalogService catalog)
@@ -36,6 +37,7 @@ public sealed class GameEngine
         _turnStart = null;
         _phantomEras.Clear();
         PendingBattle = null;
+        LastRoundCasualties = [[], []];
 
         string matchId = "m" + Guid.NewGuid().ToString("N")[..7];
         State = new MatchState
@@ -103,7 +105,14 @@ public sealed class GameEngine
 
         if (actionType == TurnActionType.ContinueAfterBattle && PendingBattle is not null)
         {
-            ContinueAfterBattle();
+            PendingBattle.ReadyPlayers.Add(seat);
+            bool bothReady = PendingBattle.ReadyPlayers.Count >= 2;
+            bool animationFinished = (DateTime.UtcNow - PendingBattle.StartedAtUtc).TotalSeconds >= 3.8;
+
+            if (bothReady || animationFinished)
+            {
+                BeginBattleExit();
+            }
             return null;
         }
 
@@ -320,7 +329,7 @@ public sealed class GameEngine
                     firstFoe.Hp--;
                     WriteLog($"Lovkyně paradoxů zasáhla {_catalog.Get(firstFoe.CardId).Name} za 1.");
                     if (firstFoe.Hp <= 0)
-                        RemoveUnitCascade(opponentIdx, firstFoe.Id);
+                        RemoveUnitCascadeImmediate(opponentIdx, firstFoe.Id);
                 }
             }
 
@@ -330,15 +339,15 @@ public sealed class GameEngine
                 {
                     foe.Hp--;
                     if (foe.Hp <= 0)
-                        RemoveUnitCascade(opponentIdx, foe.Id);
+                        RemoveUnitCascadeImmediate(opponentIdx, foe.Id);
                 }
                 WriteLog("Titán poslední éry poškodil nepřátele v Budoucnosti.");
             }
 
             if (card.IsParadox && sacrificeUnit is not null && targetUnit is not null)
             {
-                RemoveUnitCascade(State.ActivePlayerIndex, sacrificeUnit.Id);
-                RemoveUnitCascade(opponentIdx, targetUnit.Id);
+                RemoveUnitCascadeImmediate(State.ActivePlayerIndex, sacrificeUnit.Id);
+                RemoveUnitCascadeImmediate(opponentIdx, targetUnit.Id);
                 player.ApplyScar(EraType.Past, State.Round + 2);
                 State.Players[opponentIdx].ApplyScar(EraType.Past, State.Round + 2);
                 WriteLog("Zpětný paradox přepsal Minulost a vytvořil dvě jizvy.");
@@ -400,7 +409,7 @@ public sealed class GameEngine
         return unit;
     }
 
-    private void RemoveUnitCascade(int playerIdx, string unitId)
+    private void RemoveUnitCascadeImmediate(int playerIdx, string unitId)
     {
         var units = State.Players[playerIdx].Units;
         var target = units.FirstOrDefault(u => u.Id == unitId);
@@ -585,7 +594,6 @@ public sealed class GameEngine
 
     private void ResolveCombat()
     {
-        var before = State.Players.Select(p => p.Units.Select(u => u.Clone()).ToList()).ToArray();
         int[] stabilityBefore = [State.Players[0].Stability, State.Players[1].Stability];
         string? lastEntry = State.Log.FirstOrDefault();
 
@@ -606,39 +614,65 @@ public sealed class GameEngine
 
                 if (x is not null && y is not null)
                 {
+                    x.IsAttacking = true;
+                    y.IsAttacking = true;
                     damage[0][x.Id] = damage[0].GetValueOrDefault(x.Id) + y.Power;
                     damage[1][y.Id] = damage[1].GetValueOrDefault(y.Id) + x.Power;
                     WriteLog($"{era.ToDisplayName()}: {_catalog.Get(x.CardId).Name} ({x.Power}) × {_catalog.Get(y.CardId).Name} ({y.Power}).");
                 }
                 else if (x is not null)
                 {
+                    x.IsAttacking = true;
+                    x.HitStability = true;
                     directDamage[1]++;
                     WriteLog($"{era.ToDisplayName()}: Hráč 1 zasahuje stabilitu hráče 2.");
                 }
                 else if (y is not null)
                 {
+                    y.IsAttacking = true;
+                    y.HitStability = true;
                     directDamage[0]++;
                     WriteLog($"{era.ToDisplayName()}: Hráč 2 zasahuje stabilitu hráče 1.");
                 }
             }
         }
 
+        // 1. Aplikace poškození (jednotky zatím zůstávají na stole pro animaci)
         for (int p = 0; p < 2; p++)
         {
             State.Players[p].Stability -= directDamage[p];
             foreach (var u in State.Players[p].Units)
             {
-                u.Hp -= damage[p].GetValueOrDefault(u.Id);
+                int dmg = damage[p].GetValueOrDefault(u.Id);
+                u.PendingDamage = dmg;
+                u.Hp -= dmg;
+                if (u.Hp <= 0)
+                {
+                    u.Destruction = DestructionType.Combat;
+                }
             }
         }
 
+        // 2. Kaskádové označení časových kolapsů pro neukotvené potomky zničených jednotek
         for (int p = 0; p < 2; p++)
         {
-            var deadIds = State.Players[p].Units.Where(u => u.Hp <= 0).Select(u => u.Id).ToList();
-            foreach (var id in deadIds)
+            var units = State.Players[p].Units;
+            bool changed = true;
+            while (changed)
             {
-                if (State.Players[p].Units.Any(u => u.Id == id))
-                    RemoveUnitCascade(p, id);
+                changed = false;
+                foreach (var u in units)
+                {
+                    if (u.Destruction == DestructionType.None && u.ParentId is not null && !u.IsAnchored)
+                    {
+                        var parent = units.FirstOrDefault(x => x.Id == u.ParentId);
+                        if (parent is not null && parent.Destruction != DestructionType.None)
+                        {
+                            u.Destruction = DestructionType.TimelineCollapse;
+                            changed = true;
+                        }
+                    }
+                }
             }
         }
 
@@ -647,18 +681,25 @@ public sealed class GameEngine
         var casualties = new List<CasualtyRecord>[2];
         for (int p = 0; p < 2; p++)
         {
-            casualties[p] = before[p]
-                .Where(u => !State.Players[p].Units.Any(v => v.Id == u.Id))
+            var destroyed = State.Players[p].Units.Where(u => u.Destruction != DestructionType.None).ToList();
+            if (destroyed.Count > 0)
+            {
+                WriteLog($"Hráč {p + 1}: zaniklo {destroyed.Count} časových projevů.");
+            }
+
+            casualties[p] = destroyed
                 .Select(u => new CasualtyRecord(
                     Name: _catalog.Get(u.CardId).Name,
                     CardId: u.CardId,
                     Era: u.Era,
-                    Reason: (u.Hp - damage[p].GetValueOrDefault(u.Id)) <= 0
+                    Reason: u.Destruction == DestructionType.Combat
                         ? "Poražena v boji"
                         : "Zanikla přepsáním času"
                 ))
                 .ToList();
         }
+
+        LastRoundCasualties = casualties;
 
         int stopIdx = lastEntry is not null && State.Log.Contains(lastEntry)
             ? State.Log.IndexOf(lastEntry)
@@ -668,16 +709,45 @@ public sealed class GameEngine
 
         PendingBattle = new BattleReport
         {
+            StartedAtUtc = DateTime.UtcNow,
             Casualties = casualties,
             Events = events,
             StabilityBefore = stabilityBefore,
-            StabilityAfter = [State.Players[0].Stability, State.Players[1].Stability]
+            StabilityAfter = [State.Players[0].Stability, State.Players[1].Stability],
+            DirectDamageTaken = directDamage
         };
+
+        LastMessage = "⚔ Probíhá vyhodnocení střetu na bojišti!";
     }
 
-    public void ContinueAfterBattle()
+    public void BeginBattleExit()
     {
+        if (PendingBattle is null)
+            return;
+
         PendingBattle = null;
+        foreach (var p in State.Players)
+        {
+            foreach (var u in p.Units.Where(u => u.Destruction != DestructionType.None))
+            {
+                u.IsExiting = true;
+            }
+        }
+    }
+
+    public void CompleteBattleExit()
+    {
+        for (int p = 0; p < 2; p++)
+        {
+            State.Players[p].Units.RemoveAll(u => u.Destruction != DestructionType.None);
+            foreach (var u in State.Players[p].Units)
+            {
+                u.PendingDamage = 0;
+                u.IsAttacking = false;
+                u.HitStability = false;
+                u.IsExiting = false;
+            }
+        }
 
         if (State.Players.Any(p => p.Stability <= 0) || State.Round >= 10)
         {
@@ -723,7 +793,7 @@ public sealed class GameEngine
             foreach (var u in player.Units.ToList())
             {
                 if (u.IsPhantom && State.Round - u.BornRound >= 2)
-                    RemoveUnitCascade(p, u.Id);
+                    RemoveUnitCascadeImmediate(p, u.Id);
             }
 
             foreach (var u in player.Units)

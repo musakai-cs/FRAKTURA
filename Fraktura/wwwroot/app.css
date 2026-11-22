@@ -576,3 +576,293 @@ footer {
         height: 95px;
     }
 }
+
+/* --- VIZUÁLNÍ VYHODNOCENÍ SOUBOJE A ANIMACE --- */
+
+.combat-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: linear-gradient(90deg, #2b1d42, #1b2845);
+    border: 1px solid #9c72e8;
+    border-radius: 11px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 0 25px rgba(132, 102, 184, 0.35);
+    animation: appear .35s ease-out;
+}
+
+.combat-banner-sub {
+    display: block;
+    font-size: 13px;
+    color: #d3c9ec;
+    margin-top: 2px;
+}
+
+.dmg-pill {
+    background: #6e1e35;
+    color: #ffd6e0;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12px;
+    margin-left: 4px;
+}
+
+.combat-badge {
+    position: absolute;
+    top: -10px;
+    right: -6px;
+    padding: 2px 7px;
+    border-radius: 8px;
+    font-weight: 800;
+    font-size: 12px;
+    z-index: 5;
+    animation: floatDmg 1.2s ease-out forwards;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+    .combat-badge.dmg {
+        background: #b8253c;
+        color: #fff;
+        border: 1px solid #ff8fa3;
+    }
+
+    .combat-badge.direct {
+        left: -6px;
+        right: auto;
+        background: #7c3aed;
+        color: #fff;
+        border: 1px solid #d8b4fe;
+    }
+
+.combat-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-weight: 800;
+    font-size: 11px;
+    padding: 4px;
+    z-index: 4;
+    letter-spacing: 0.5px;
+}
+
+    .combat-overlay.destroyed {
+        background: rgba(90, 16, 30, 0.72);
+        color: #ffccd5;
+        text-shadow: 0 1px 4px #000;
+    }
+
+    .combat-overlay.collapse {
+        background: rgba(58, 22, 99, 0.78);
+        color: #e9d5ff;
+        text-shadow: 0 1px 4px #000;
+    }
+
+.combat-lunge-up {
+    animation: lungeUp 0.9s cubic-bezier(.22, .61, .36, 1);
+}
+
+.combat-lunge-down {
+    animation: lungeDown 0.9s cubic-bezier(.22, .61, .36, 1);
+}
+
+.combat-hit {
+    animation: hitFlash 0.9s ease-out;
+}
+
+.combat-dying {
+    animation: lungeUp 0.9s ease-out, shatterCard 1.4s ease-in 1.1s forwards;
+    border-color: #ff4d6d !important;
+}
+
+.combat-collapsing {
+    animation: timeGlitch 1.6s ease-in 1.9s forwards;
+    border-color: #c084fc !important;
+}
+
+.graveyard-strip {
+    margin: 14px 0;
+    padding: 12px;
+    background: #13192b;
+    border: 1px solid #394466;
+    border-radius: 12px;
+}
+
+    .graveyard-strip h3 {
+        margin: 0 0 8px;
+        font-size: 15px;
+        color: #d7b7ff;
+    }
+
+    .graveyard-strip h4 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        color: #b8c1db;
+    }
+
+.graveyard-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@keyframes lungeUp {
+    0% {
+        transform: translateY(0);
+    }
+
+    40% {
+        transform: translateY(-18px) scale(1.06);
+        z-index: 10;
+    }
+
+    100% {
+        transform: translateY(0);
+    }
+}
+
+@keyframes lungeDown {
+    0% {
+        transform: translateY(0);
+    }
+
+    40% {
+        transform: translateY(18px) scale(1.06);
+        z-index: 10;
+    }
+
+    100% {
+        transform: translateY(0);
+    }
+}
+
+@keyframes hitFlash {
+    0%, 100% {
+        box-shadow: none;
+    }
+
+    45% {
+        box-shadow: 0 0 18px #ff4d6d;
+        filter: brightness(1.5);
+    }
+}
+
+@keyframes floatDmg {
+    0% {
+        opacity: 0;
+        transform: translateY(6px) scale(0.8);
+    }
+
+    20% {
+        opacity: 1;
+        transform: translateY(-4px) scale(1.1);
+    }
+
+    85% {
+        opacity: 1;
+        transform: translateY(-12px);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(-18px);
+    }
+}
+
+@keyframes shatterCard {
+    0% {
+        opacity: 1;
+        transform: scale(1);
+        filter: none;
+    }
+
+    40% {
+        opacity: 0.85;
+        transform: scale(0.95) rotate(-3deg);
+        filter: grayscale(0.8) contrast(1.4);
+    }
+
+    100% {
+        opacity: 0.25;
+        transform: scale(0.85) translateY(8px);
+        filter: grayscale(1) blur(1px);
+    }
+}
+
+@keyframes timeGlitch {
+    0% {
+        opacity: 1;
+        transform: skewX(0deg);
+        filter: none;
+    }
+
+    25% {
+        opacity: 0.9;
+        transform: skewX(-12deg) scale(1.04);
+        filter: hue-rotate(90deg) brightness(1.6);
+    }
+
+    55% {
+        opacity: 0.6;
+        transform: skewX(10deg) scale(0.92);
+        filter: hue-rotate(180deg) blur(1px);
+    }
+
+    100% {
+        opacity: 0.2;
+        transform: scale(0.8);
+        filter: grayscale(1) blur(2px);
+    }
+}
+
+.unit {
+    position: relative;
+    /* Plynulý přechod šířky, okrajů a mezer při odebírání prvků */
+    transition: transform 0.4s ease, opacity 0.4s ease, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1), margin 0.5s cubic-bezier(0.4, 0, 0.2, 1), padding 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    max-width: 120px;
+    overflow: hidden;
+}
+
+.combat-dying {
+    animation: lungeUp 0.9s ease-out, shatterCardAndCollapse 1.4s cubic-bezier(0.4, 0, 0.2, 1) 1.1s forwards;
+    border-color: #ff4d6d !important;
+}
+
+.combat-collapsing {
+    opacity: 0 !important;
+    max-width: 0 !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    border-width: 0 !important;
+    transform: scale(0.4);
+    pointer-events: none;
+}
+
+@keyframes shatterCardAndCollapse {
+    0% {
+        opacity: 1;
+        transform: scale(1);
+        max-width: 120px;
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(0.5) translateY(10px);
+        max-width: 0;
+        margin-left: 0;
+        margin-right: 0;
+        padding-left: 0;
+        padding-right: 0;
+        border-width: 0;
+    }
+}

@@ -119,6 +119,31 @@ else if (_view.Engine is { } engine)
             <div class="pill">❤️ Hráč 2 (@_view.Names.ElementAtOrDefault(1)): <b>@state.Players[1].Stability</b></div>
         </div>
 
+        @if (engine.PendingBattle is { } battle)
+        {
+            <div class="combat-banner" role="status">
+                <div>
+                    <strong>⚔ Vyhodnocení kola @state.Round</strong>
+                    <span class="combat-banner-sub">
+                        Stabilita: <b>@_view.Names.ElementAtOrDefault(0)</b> @battle.StabilityBefore[0] → <b>@battle.StabilityAfter[0]</b>
+                        @if (battle.DirectDamageTaken[0] > 0)
+                        {
+                            <span class="dmg-pill">-@battle.DirectDamageTaken[0] ❤️</span>
+                        }
+                        ·
+                        <b>@_view.Names.ElementAtOrDefault(1)</b> @battle.StabilityBefore[1] → <b>@battle.StabilityAfter[1]</b>
+                        @if (battle.DirectDamageTaken[1] > 0)
+                        {
+                            <span class="dmg-pill">-@battle.DirectDamageTaken[1] ❤️</span>
+                        }
+                    </span>
+                </div>
+                <button class="primary" @onclick="ContinueAfterBattleButton">
+                    @(battle.ReadyPlayers.Contains(viewer) ? "Čekám na soupeře…" : "Další kolo →")
+                </button>
+            </div>
+        }
+
         <div id="message">@(_localMessage ?? engine.LastMessage)</div>
 
         <div class="board" id="board">
@@ -147,9 +172,12 @@ else if (_view.Engine is { } engine)
                         {
                             @foreach (var u in enemyUnits)
                             {
-                                <UnitView Unit="u"
+                                <UnitView @key="u.Id"
+                                          Unit="u"
                                           Card="Catalog.Get(u.CardId)"
                                           CurrentRound="state.Round"
+                                          IsCombatPhase="@(engine.PendingBattle is not null)"
+                                          IsEnemy="true"
                                           Controllable="false"
                                           Editable="false"
                                           OnClick="() => SelectBoardUnit(opponentIdx, u.Id)" />
@@ -181,9 +209,12 @@ else if (_view.Engine is { } engine)
                                 bool editable = actionable && engine.TurnActions.Any(play => play.InstanceId == u.InstanceId);
                                 bool isAnchorTarget = IsUnitValidAnchorTarget(engine, viewer, viewer, u);
 
-                                <UnitView Unit="u"
+                                <UnitView @key="u.Id"
+                                          Unit="u"
                                           Card="Catalog.Get(u.CardId)"
                                           CurrentRound="state.Round"
+                                          IsCombatPhase="@(engine.PendingBattle is not null)"
+                                          IsEnemy="false"
                                           IsSelected="@(_selectedUnitId == u.Id)"
                                           Controllable="actionable"
                                           Editable="editable"
@@ -230,7 +261,8 @@ else if (_view.Engine is { } engine)
                         var inst = myPlayer.Hand[cardIndex];
                         var card = Catalog.Get(inst.CardId);
 
-                        <CardView Card="card"
+                        <CardView @key="inst.InstanceId"
+                                  Card="card"
                                   IsSelected="@(_selectedCardIndex == cardIndex)"
                                   Actionable="actionable"
                                   OnSelect="() => SelectHandCard(cardIndex)"
@@ -241,6 +273,42 @@ else if (_view.Engine is { } engine)
                 }
             </div>
         </div>
+
+        @if (engine.LastRoundCasualties[0].Count > 0 || engine.LastRoundCasualties[1].Count > 0)
+        {
+            <section class="graveyard-strip">
+                <h3>☠ Ztráty z posledního střetu</h3>
+                <div class="battle-grid">
+                    @for (int p = 0; p < 2; p++)
+                    {
+                        int playerIdx = p;
+                        var list = engine.LastRoundCasualties[playerIdx];
+                        <div class="battle-group">
+                            <h4>@(playerIdx == viewer ? "Tvoje ztráty" : $"Ztráty soupeře ({_view.Names.ElementAtOrDefault(playerIdx)})")</h4>
+                            @if (list.Count == 0)
+                            {
+                                <small style="color:#91d4ad">✓ Beze ztrát</small>
+                            }
+                            else
+                            {
+                                <div class="graveyard-cards">
+                                    @foreach (var u in list)
+                                    {
+                                        <div class="lost-card">
+                                            <img src="art/@(u.CardId).webp" alt="" />
+                                            <span>
+                                                <b>@u.Name</b>
+                                                <small>@u.Era.ToDisplayName() · @u.Reason</small>
+                                            </span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
 
         <section id="playedEvents" aria-labelledby="playedTitle">
             <h3 id="playedTitle">Události tohoto tahu</h3>
@@ -279,21 +347,12 @@ else if (_view.Engine is { } engine)
 
         <details class="help">
             <summary>Pravidla a ovládání</summary>
-            <p>V online zápase se hráči střídají v tazích. Přetáhni kartu z ruky na vlastní bojiště v povoleném období. Alternativně kartu vyber, klepni na období a zvol „Vyložit“. Jednotky se mohou vykládat jen do období označených na kartě. Přetáhni vlastní jednotku na jinou jednotku ve stejném období. Přesune se na její místo v pořadí a mezilehlé jednotky se posunou. Jednotku vyloženou v tomto tahu můžeš také přetáhnout do jiného povoleného období, pokud tam máš volné místo a nebrání tomu jizva. Kartu zahranou během vlastního tahu můžeš přetáhnout zpět do ruky. Vrátí se její cena a zruší se její účinky. Pokud na ní závisí pozdější zahraná karta, která už nejde zahrát, vrátí se i ta. Jednotku můžeš také vybrat a posunout tlačítky ↑ / ↓. Na konci společného kola se jednotky automaticky spárují podle pořadí a současně si udělí poškození. Následuje přehled ztrát s animací a výpisem událostí; další kolo se spustí až po potvrzení. Jednotky vyložené v tomto kole se ještě neúčastní boje.</p>
+            <p>V online zápase se hráči střídají v tazích. Přetáhni kartu z ruky na vlastní bojiště v povoleném období. Alternativně kartu vyber, klepni na období a zvol „Vyložit“. Jednotky se mohou vykládat jen do období označených na kartě. Přetáhni vlastní jednotku na jinou jednotku ve stejném období. Přesune se na její místo v pořadí a mezilehlé jednotky se posunou. Jednotku vyloženou v tomto tahu můžeš také přetáhnout do jiného povoleného období, pokud tam máš volné místo a nebrání tomu jizva. Kartu zahranou během vlastního tahu můžeš přetáhnout zpět do ruky. Vrátí se její cena a zruší se její účinky. Pokud na ní závisí pozdější zahraná karta, která už nejde zahrát, vrátí se i ta. Jednotku můžeš také vybrat a posunout tlačítky ↑ / ↓. Na konci společného kola se jednotky automaticky spárují podle pořadí a současně si udělí poškození. Jednotky vyložené v tomto kole se ještě neúčastní boje.</p>
             <p>Na začátku každého společného kola se přeživší jednotky šíří Minulost → Přítomnost → Budoucnost (nejvýše jeden krok za kolo). Při přechodu síla roste ×1,5 (zaokrouhleno nahoru) a v Budoucnosti se může aktivovat zvláštní schopnost. Zničení staršího projevu okamžitě odstraní neukotvené mladší projevy. Ukotvený projev přežije přepsání a může dál šířit. Každý projev má samostatné životy. Limit jsou tři projevy hráče na období.</p>
             <p>Časovou kotvu přetáhni přímo na vlastní projev bez kotvy. Trhlinu času pusť do období, které chceš soupeři zablokovat. Obnovu kontinuity a Fantoma času zahraješ dvojklikem na kartu v ruce. Zahrané události můžeš během tahu přetáhnout z pole pod rukou zpět do ruky. Vrah paradoxu se smí vyložit jen do Budoucnosti. Vyžaduje vlastní neukotvený projev v Minulosti jako oběť a nepřátelský neukotvený projev v Minulosti se silou ≤ 4. Vytvoří jizvu na straně oběti i cíle v Minulosti na příští společné kolo. Fantom se objeví náhodně v jednom ze tří období, nešíří se a po dvou společných kolech zaniká. Kotva je samostatná karta v ruce, stojí 3 energie a chrání vybraný projev před přepsáním, nikoli před útokem.</p>
             <p>Každý hráč má 20 stability, balíček 32 karet a počáteční ruku 4. Energie začíná na 3 a postupně roste do 7. Automatický souboj nastává po tahu obou hráčů; čerstvé projevy nebojují. Při nerovném počtu připravených jednotek každá nespárovaná jednotka způsobí 1 poškození stability. Po 10 společných kolech vyhrává hráč s vyšší stabilitou, při shodě rozhodne součet síly živých projevů.</p>
         </details>
     </main>
-
-    @if (engine.PendingBattle is { } battle)
-    {
-        <BattleModal Battle="battle"
-                     Round="state.Round"
-                     Player1Name="@(_view.Names.ElementAtOrDefault(0) ?? "Hráč 1")"
-                     Player2Name="@(_view.Names.ElementAtOrDefault(1) ?? "Hráč 2")"
-                     OnContinue="ContinueAfterBattleButton" />
-    }
 
     @if (_showTargetDialog && _pendingPlayCardInstanceId is not null)
     {
@@ -344,6 +403,8 @@ else if (_view.Engine is { } engine)
     private string _dialogStep = string.Empty;
     private List<UnitManifestation> _targetCandidates = [];
 
+    private string? _animatedBattleRoundKey;
+
     private bool IsWaiting => _view.Status is LobbyStatus.Queue or LobbyStatus.PrivateWaiting;
 
     protected override void OnInitialized()
@@ -376,11 +437,34 @@ else if (_view.Engine is { } engine)
 
     private void HandleServerStateChanged()
     {
-        InvokeAsync(() =>
+        InvokeAsync(async () =>
         {
             _view = Lobby.GetView(Session.Token);
             StateHasChanged();
+
+            if (_view.Engine is { PendingBattle: not null } eng)
+            {
+                string key = $"{eng.State.MatchId}_{eng.State.Round}";
+                if (_animatedBattleRoundKey != key)
+                {
+                    _animatedBattleRoundKey = key;
+                    await Task.Delay(4000);
+                    if (_view.Engine?.PendingBattle is not null)
+                    {
+                        await RunSmoothBattleExitAsync(eng);
+                    }
+                }
+            }
         });
+    }
+
+    private async Task RunSmoothBattleExitAsync(GameEngine eng)
+    {
+        eng.BeginBattleExit();
+        StateHasChanged();
+        await Task.Delay(550);
+        eng.CompleteBattleExit();
+        StateHasChanged();
     }
 
     private async Task SaveTokenToStorageAsync()
@@ -389,10 +473,7 @@ else if (_view.Engine is { } engine)
         {
             await JS.InvokeVoidAsync("sessionStorage.setItem", "fraktura-player", Session.Token);
         }
-        catch
-        {
-            // Ošetření BL0016 při odpojení klienta
-        }
+        catch { }
     }
 
     private async Task SaveNameToStorageAsync()
@@ -402,10 +483,7 @@ else if (_view.Engine is { } engine)
             if (!string.IsNullOrWhiteSpace(Session.PlayerName))
                 await JS.InvokeVoidAsync("localStorage.setItem", "fraktura-name", Session.PlayerName.Trim());
         }
-        catch
-        {
-            // Ošetření BL0016 při odpojení klienta
-        }
+        catch { }
     }
 
     private async Task HandleRegister()
@@ -769,9 +847,12 @@ else if (_view.Engine is { } engine)
         _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.EndTurn);
     }
 
-    private void ContinueAfterBattleButton()
+    private async Task ContinueAfterBattleButton()
     {
-        _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.ContinueAfterBattle);
+        if (_view.Engine is { PendingBattle: not null } eng)
+        {
+            await RunSmoothBattleExitAsync(eng);
+        }
     }
 
     private void ReturnCardAction(string instanceId)
