@@ -1,0 +1,32 @@
+name: .NET 11 CI Build
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Fraktura (.NET 11)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout repozitáře
+        uses: actions/checkout@v4
+
+      - name: 🛠️ Nastavení .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: 📦 Obnovení NuGet balíčků (Restore)
+        run: dotnet restore Fraktura.slnx
+
+      - name: 🔨 Sestavení projektu (Build)
+        run: dotnet build Fraktura.slnx --no-restore --configuration Release
+
+      # 🧪 PŘIPRAVENO PRO BUDOUCÍ TESTY
+      # - name: 🧪 Spuštění testů (Test)
+      #   run: dotnet test Fraktura.slnx --no-build --configuration Release --verbosity normal
