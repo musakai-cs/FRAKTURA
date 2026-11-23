@@ -100,7 +100,8 @@ else if (_view.Engine is { } engine)
     var state = engine.State;
     int viewer = _view.Seat;
     int opponentIdx = GameEngine.OpponentOf(viewer);
-    bool actionable = state.ActivePlayerIndex == viewer && engine.PendingBattle is null && !state.IsFinished;
+    bool actionable = state.ActivePlayerIndex == viewer && !engine.IsBattleInProgress && !state.IsFinished;
+    bool isCombatAnimating = engine.BattlePhase == BattlePhase.Animating;
     var myPlayer = state.Players[viewer];
     var turnActions = actionable ? engine.TurnActions : [];
     var visibleUnitInstanceIds = myPlayer.Units.Select(u => u.InstanceId).ToHashSet();
@@ -119,7 +120,7 @@ else if (_view.Engine is { } engine)
             <div class="pill">❤️ Hráč 2 (@_view.Names.ElementAtOrDefault(1)): <b>@state.Players[1].Stability</b></div>
         </div>
 
-        @if (engine.PendingBattle is { } battle)
+        @if (isCombatAnimating && engine.PendingBattle is { } battle)
         {
             <div class="combat-banner" role="status">
                 <div>
@@ -138,7 +139,9 @@ else if (_view.Engine is { } engine)
                         }
                     </span>
                 </div>
-                <button class="primary" @onclick="ContinueAfterBattleButton">
+                <button class="primary"
+                        disabled="@battle.ReadyPlayers.Contains(viewer)"
+                        @onclick="ContinueAfterBattleButton">
                     @(battle.ReadyPlayers.Contains(viewer) ? "Čekám na soupeře…" : "Další kolo →")
                 </button>
             </div>
@@ -176,7 +179,7 @@ else if (_view.Engine is { } engine)
                                           Unit="u"
                                           Card="Catalog.Get(u.CardId)"
                                           CurrentRound="state.Round"
-                                          IsCombatPhase="@(engine.PendingBattle is not null)"
+                                          IsCombatPhase="isCombatAnimating"
                                           IsEnemy="true"
                                           Controllable="false"
                                           Editable="false"
@@ -213,7 +216,7 @@ else if (_view.Engine is { } engine)
                                           Unit="u"
                                           Card="Catalog.Get(u.CardId)"
                                           CurrentRound="state.Round"
-                                          IsCombatPhase="@(engine.PendingBattle is not null)"
+                                          IsCombatPhase="isCombatAnimating"
                                           IsEnemy="false"
                                           IsSelected="@(_selectedUnitId == u.Id)"
                                           Controllable="actionable"
@@ -403,7 +406,7 @@ else if (_view.Engine is { } engine)
     private string _dialogStep = string.Empty;
     private List<UnitManifestation> _targetCandidates = [];
 
-    private string? _animatedBattleRoundKey;
+    private bool _disposed;
 
     private bool IsWaiting => _view.Status is LobbyStatus.Queue or LobbyStatus.PrivateWaiting;
 
@@ -437,34 +440,17 @@ else if (_view.Engine is { } engine)
 
     private void HandleServerStateChanged()
     {
-        InvokeAsync(async () =>
+        if (_disposed)
+            return;
+
+        _ = InvokeAsync(() =>
         {
+            if (_disposed)
+                return;
+
             _view = Lobby.GetView(Session.Token);
             StateHasChanged();
-
-            if (_view.Engine is { PendingBattle: not null } eng)
-            {
-                string key = $"{eng.State.MatchId}_{eng.State.Round}";
-                if (_animatedBattleRoundKey != key)
-                {
-                    _animatedBattleRoundKey = key;
-                    await Task.Delay(4000);
-                    if (_view.Engine?.PendingBattle is not null)
-                    {
-                        await RunSmoothBattleExitAsync(eng);
-                    }
-                }
-            }
         });
-    }
-
-    private async Task RunSmoothBattleExitAsync(GameEngine eng)
-    {
-        eng.BeginBattleExit();
-        StateHasChanged();
-        await Task.Delay(550);
-        eng.CompleteBattleExit();
-        StateHasChanged();
     }
 
     private async Task SaveTokenToStorageAsync()
@@ -602,7 +588,7 @@ else if (_view.Engine is { } engine)
         string names = $"{first} (hráč 1) × {second} (hráč 2)";
         if (engine.State.IsFinished)
             return names;
-        if (engine.PendingBattle is not null)
+        if (engine.IsBattleInProgress)
             return $"{names} · Vyhodnocení kola";
         bool myTurn = engine.State.ActivePlayerIndex == _view.Seat;
         string activeName = _view.Names.ElementAtOrDefault(engine.State.ActivePlayerIndex) ?? "Soupeř";
@@ -618,7 +604,7 @@ else if (_view.Engine is { } engine)
     private void OnOwnSideClicked(EraType era)
     {
         _selectedEra = era;
-        if (_view.Engine is not { } engine)
+        if (_view.Engine is not { } engine || engine.IsBattleInProgress || engine.State.IsFinished)
             return;
 
         if (_selectedCardIndex is not null)
@@ -643,8 +629,9 @@ else if (_view.Engine is { } engine)
 
     private void SelectHandCard(int index)
     {
-        if (_view.Engine is not { } engine)
+        if (_view.Engine is not { } engine || engine.IsBattleInProgress || engine.State.IsFinished)
             return;
+
         var hand = engine.State.Players[_view.Seat].Hand;
         if (index < 0 || index >= hand.Count)
             return;
@@ -659,8 +646,9 @@ else if (_view.Engine is { } engine)
 
     private void QuickPlayCard(int index)
     {
-        if (_view.Engine is not { } engine)
+        if (_view.Engine is not { } engine || engine.IsBattleInProgress || engine.State.IsFinished)
             return;
+
         var hand = engine.State.Players[_view.Seat].Hand;
         if (index < 0 || index >= hand.Count)
             return;
@@ -675,7 +663,7 @@ else if (_view.Engine is { } engine)
 
     private void SelectBoardUnit(int ownerSeat, string unitId)
     {
-        if (_view.Engine is not { } engine || engine.State.IsFinished)
+        if (_view.Engine is not { } engine || engine.State.IsFinished || engine.IsBattleInProgress)
             return;
 
         if (ownerSeat != _view.Seat || engine.State.ActivePlayerIndex != _view.Seat)
@@ -726,7 +714,7 @@ else if (_view.Engine is { } engine)
 
     private void PlaySelectedButton()
     {
-        if (_view.Engine is not { } engine)
+        if (_view.Engine is not { } engine || engine.IsBattleInProgress || engine.State.IsFinished)
             return;
 
         if (_selectedCardIndex is null)
@@ -847,12 +835,9 @@ else if (_view.Engine is { } engine)
         _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.EndTurn);
     }
 
-    private async Task ContinueAfterBattleButton()
+    private void ContinueAfterBattleButton()
     {
-        if (_view.Engine is { PendingBattle: not null } eng)
-        {
-            await RunSmoothBattleExitAsync(eng);
-        }
+        _localMessage = Lobby.PerformGameAction(Session.Token, TurnActionType.ContinueAfterBattle);
     }
 
     private void ReturnCardAction(string instanceId)
@@ -892,7 +877,7 @@ else if (_view.Engine is { } engine)
 
     private bool IsEraValidDropTarget(GameEngine engine, int viewer, EraType era)
     {
-        if (engine.State.ActivePlayerIndex != viewer || engine.PendingBattle is not null || engine.State.IsFinished)
+        if (engine.State.ActivePlayerIndex != viewer || engine.IsBattleInProgress || engine.State.IsFinished)
             return false;
 
         if (_draggedHandCardIndex is { } idx && idx >= 0 && idx < engine.ActivePlayer.Hand.Count)
@@ -916,7 +901,7 @@ else if (_view.Engine is { } engine)
 
     private bool IsUnitValidAnchorTarget(GameEngine engine, int ownerSeat, int viewerSeat, UnitManifestation u)
     {
-        if (_draggedHandCardIndex is not { } idx || ownerSeat != viewerSeat || engine.State.ActivePlayerIndex != viewerSeat)
+        if (_draggedHandCardIndex is not { } idx || ownerSeat != viewerSeat || engine.State.ActivePlayerIndex != viewerSeat || engine.IsBattleInProgress)
             return false;
         if (idx < 0 || idx >= engine.ActivePlayer.Hand.Count)
             return false;
@@ -1007,6 +992,7 @@ else if (_view.Engine is { } engine)
 
     public void Dispose()
     {
+        _disposed = true;
         Lobby.OnStateChanged -= HandleServerStateChanged;
     }
 }
