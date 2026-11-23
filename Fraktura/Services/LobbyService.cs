@@ -14,6 +14,8 @@ public sealed class LobbyService(CatalogService catalog)
 
     private static readonly TimeSpan WaitTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RoomTtl = TimeSpan.FromHours(6);
+    private static readonly TimeSpan BattleAnimationDelay = TimeSpan.FromMilliseconds(4000);
+    private static readonly TimeSpan BattleExitCollapseDelay = TimeSpan.FromMilliseconds(550);
 
     public event Action? OnStateChanged;
 
@@ -162,22 +164,115 @@ public sealed class LobbyService(CatalogService catalog)
         string? targetUnitId = null)
     {
         string? error;
+        string? roomIdToSchedule = null;
+        int scheduledRound = 0;
+        bool scheduleFullSequence = false;
+        bool scheduleExitCompletion = false;
+
         lock (_lock)
         {
             if (!_roomByToken.TryGetValue(token, out var current) || current.Game is null)
                 return "Zápas už není dostupný.";
 
+            var phaseBefore = current.Game.BattlePhase;
             int seat = current.Players.FindIndex(p => p.Token == token);
             error = current.Game.ApplyAction(seat, actionType, id, era, unitId, sacrificeUnitId, targetUnitId);
+
             if (error is null)
             {
                 current.Version++;
                 current.Touched = DateTime.UtcNow;
+
+                var phaseAfter = current.Game.BattlePhase;
+                if (phaseBefore == BattlePhase.None && phaseAfter == BattlePhase.Animating)
+                {
+                    roomIdToSchedule = current.Id;
+                    scheduledRound = current.Game.State.Round;
+                    scheduleFullSequence = true;
+                }
+                else if (phaseBefore == BattlePhase.Animating && phaseAfter == BattlePhase.Exiting)
+                {
+                    roomIdToSchedule = current.Id;
+                    scheduledRound = current.Game.State.Round;
+                    scheduleExitCompletion = true;
+                }
             }
         }
 
         Notify();
+
+        if (roomIdToSchedule is not null)
+        {
+            if (scheduleFullSequence)
+                _ = RunBattleSequenceAsync(roomIdToSchedule, scheduledRound);
+            else if (scheduleExitCompletion)
+                _ = CompleteBattleExitAfterDelayAsync(roomIdToSchedule, scheduledRound);
+        }
+
         return error;
+    }
+
+    private async Task RunBattleSequenceAsync(string roomId, int round)
+    {
+        try
+        {
+            await Task.Delay(BattleAnimationDelay);
+
+            bool transitionedToExit = false;
+            lock (_lock)
+            {
+                if (_rooms.TryGetValue(roomId, out var room) && room.Game is not null)
+                {
+                    if (room.Game.BeginBattleExit(round))
+                    {
+                        room.Version++;
+                        room.Touched = DateTime.UtcNow;
+                        transitionedToExit = true;
+                    }
+                }
+            }
+
+            if (!transitionedToExit)
+                return;
+
+            Notify();
+            await CompleteBattleExitAfterDelayAsync(roomId, round);
+        }
+        catch
+        {
+            // Zabránění neošetřené výjimce v background tasku
+        }
+    }
+
+    private async Task CompleteBattleExitAfterDelayAsync(string roomId, int round)
+    {
+        try
+        {
+            await Task.Delay(BattleExitCollapseDelay);
+
+            bool completed = false;
+            lock (_lock)
+            {
+                if (_rooms.TryGetValue(roomId, out var room) && room.Game is not null)
+                {
+                    if (room.Game.CompleteBattleExit(round))
+                    {
+                        room.Version++;
+                        room.Touched = DateTime.UtcNow;
+                        completed = true;
+                    }
+                }
+            }
+
+            if (completed)
+            {
+                Notify();
+            }
+        }
+        catch
+        {
+            // Zabránění neošetřené výjimce v background tasku
+        }
     }
 
     private GameRoom CreateRoomUnsafe(RoomPlayer first, RoomPlayer? second)

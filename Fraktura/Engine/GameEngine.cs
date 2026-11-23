@@ -14,6 +14,8 @@ public sealed class GameEngine
 
     public MatchState State { get; private set; } = new();
     public BattleReport? PendingBattle { get; private set; }
+    public BattlePhase BattlePhase { get; private set; } = BattlePhase.None;
+    public bool IsBattleInProgress => BattlePhase != BattlePhase.None;
     public List<TurnActionRecord> TurnActions { get; private set; } = [];
     public List<CasualtyRecord>[] LastRoundCasualties { get; private set; } = [[], []];
     public string LastMessage { get; private set; } = "Přetáhni kartu z ruky na své bojiště v povoleném období.";
@@ -37,6 +39,7 @@ public sealed class GameEngine
         _turnStart = null;
         _phantomEras.Clear();
         PendingBattle = null;
+        BattlePhase = BattlePhase.None;
         LastRoundCasualties = [[], []];
 
         string matchId = "m" + Guid.NewGuid().ToString("N")[..7];
@@ -103,20 +106,23 @@ public sealed class GameEngine
         if (State.IsFinished)
             return "Zápas už skončil.";
 
-        if (actionType == TurnActionType.ContinueAfterBattle && PendingBattle is not null)
+        if (actionType == TurnActionType.ContinueAfterBattle)
         {
+            if (BattlePhase != BattlePhase.Animating || PendingBattle is null)
+                return null;
+
             PendingBattle.ReadyPlayers.Add(seat);
             bool bothReady = PendingBattle.ReadyPlayers.Count >= 2;
             bool animationFinished = (DateTime.UtcNow - PendingBattle.StartedAtUtc).TotalSeconds >= 3.8;
 
             if (bothReady || animationFinished)
             {
-                BeginBattleExit();
+                BeginBattleExit(State.Round);
             }
             return null;
         }
 
-        if (seat != State.ActivePlayerIndex || PendingBattle is not null)
+        if (seat != State.ActivePlayerIndex || IsBattleInProgress)
             return "Teď nemůžeš provést tuto akci.";
 
         switch (actionType)
@@ -186,7 +192,7 @@ public sealed class GameEngine
         string? dropSacrificeId = null,
         string? dropTargetId = null)
     {
-        if (State.IsFinished || PendingBattle is not null)
+        if (State.IsFinished || IsBattleInProgress)
             return false;
 
         var player = ActivePlayer;
@@ -437,7 +443,7 @@ public sealed class GameEngine
 
     public void ReturnPlayedCard(string instanceId)
     {
-        if (State.IsFinished || PendingBattle is not null || _turnStart is null || !TurnActions.Any(p => p.InstanceId == instanceId))
+        if (State.IsFinished || IsBattleInProgress || _turnStart is null || !TurnActions.Any(p => p.InstanceId == instanceId))
             return;
 
         var previousOrder = ActivePlayer.Units.Select(u => u.Id).ToList();
@@ -483,7 +489,7 @@ public sealed class GameEngine
 
     public void MoveUnitToEra(string unitId, EraType targetEra)
     {
-        if (State.IsFinished || PendingBattle is not null || _turnStart is null)
+        if (State.IsFinished || IsBattleInProgress || _turnStart is null)
             return;
 
         var unit = ActivePlayer.Units.FirstOrDefault(u => u.Id == unitId);
@@ -524,7 +530,7 @@ public sealed class GameEngine
 
     public void ReorderUnit(string sourceId, string targetId)
     {
-        if (State.IsFinished || PendingBattle is not null || sourceId == targetId)
+        if (State.IsFinished || IsBattleInProgress || sourceId == targetId)
             return;
 
         var list = ActivePlayer.Units;
@@ -571,7 +577,7 @@ public sealed class GameEngine
 
     public void EndTurn()
     {
-        if (State.IsFinished || PendingBattle is not null)
+        if (State.IsFinished || IsBattleInProgress)
             return;
 
         TurnActions.Clear();
@@ -637,7 +643,6 @@ public sealed class GameEngine
             }
         }
 
-        // 1. Aplikace poškození (jednotky zatím zůstávají na stole pro animaci)
         for (int p = 0; p < 2; p++)
         {
             State.Players[p].Stability -= directDamage[p];
@@ -653,7 +658,6 @@ public sealed class GameEngine
             }
         }
 
-        // 2. Kaskádové označení časových kolapsů pro neukotvené potomky zničených jednotek
         for (int p = 0; p < 2; p++)
         {
             var units = State.Players[p].Units;
@@ -717,15 +721,18 @@ public sealed class GameEngine
             DirectDamageTaken = directDamage
         };
 
+        BattlePhase = BattlePhase.Animating;
         LastMessage = "⚔ Probíhá vyhodnocení střetu na bojišti!";
     }
 
-    public void BeginBattleExit()
+    public bool BeginBattleExit(int expectedRound)
     {
-        if (PendingBattle is null)
-            return;
+        if (BattlePhase != BattlePhase.Animating || State.Round != expectedRound)
+            return false;
 
+        BattlePhase = BattlePhase.Exiting;
         PendingBattle = null;
+
         foreach (var p in State.Players)
         {
             foreach (var u in p.Units.Where(u => u.Destruction != DestructionType.None))
@@ -733,10 +740,17 @@ public sealed class GameEngine
                 u.IsExiting = true;
             }
         }
+
+        return true;
     }
 
-    public void CompleteBattleExit()
+    public bool CompleteBattleExit(int expectedRound)
     {
+        if (BattlePhase != BattlePhase.Exiting || State.Round != expectedRound)
+            return false;
+
+        BattlePhase = BattlePhase.None;
+
         for (int p = 0; p < 2; p++)
         {
             State.Players[p].Units.RemoveAll(u => u.Destruction != DestructionType.None);
@@ -752,7 +766,7 @@ public sealed class GameEngine
         if (State.Players.Any(p => p.Stability <= 0) || State.Round >= 10)
         {
             FinishMatch();
-            return;
+            return true;
         }
 
         State.Round++;
@@ -763,6 +777,7 @@ public sealed class GameEngine
         State.Players[0].BonusEnergy = 0;
         DrawCard(State.Players[0]);
         LastMessage = $"Začíná kolo {State.Round}. Časové projevy se rozšířily. Nyní hraje Hráč 1.";
+        return true;
     }
 
     private void PropagateTimeline()
@@ -783,6 +798,12 @@ public sealed class GameEngine
                     continue;
 
                 EraType dest = u.Era + 1;
+                string expectedChildId = $"{u.InstanceId}_t{(int)dest}";
+
+                // Obranná kontrola proti duplicitnímu ID projevu
+                if (player.Units.Any(x => x.Id == expectedChildId))
+                    continue;
+
                 if (player.HasActiveScar(dest, State.Round) || GetUnitsInEra(p, dest).Count >= 3)
                     continue;
 
