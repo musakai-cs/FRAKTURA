@@ -9,7 +9,7 @@
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
 
     <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>alpha.$([System.DateTime]::UtcNow.ToString("yyyyMMdd.HHmm"))</VersionSuffix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">alpha.$([System.DateTime]::UtcNow.ToString("yyyyMMdd-HHmm"))</VersionSuffix>
   </PropertyGroup>
 
   <ItemGroup>
