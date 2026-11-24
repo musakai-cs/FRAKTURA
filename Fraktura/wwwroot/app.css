@@ -1,868 +1,2201 @@
+/* ==========================================================================
+   FRAKTURA – Tabletop Game UI (.NET 11 / Blazor Server)
+   ========================================================================== */
+
 :root {
-    font-family: system-ui, Segoe UI, sans-serif;
-    color: #e9e8fa;
-    background: #0c1020;
+    --bg-canvas: #0b0f1d;
+    --bg-panel: #13192d;
+    --bg-panel-alt: #182039;
+    --bg-card: #1a223c;
+    --border-soft: rgba(162, 178, 220, 0.16);
+    --border-mid: rgba(162, 178, 220, 0.28);
+    --text-primary: #eef2ff;
+    --text-secondary: #aab4d1;
+    --text-dim: #7986ab;
+    --violet: #7f60f9;
+    --violet-hover: #9074ff;
+    --violet-soft: rgba(127, 96, 249, 0.22);
+    --gold: #e6be6a;
+    --gold-soft: rgba(230, 190, 106, 0.20);
+    --enemy-bg: rgba(94, 34, 66, 0.34);
+    --enemy-border: rgba(186, 76, 120, 0.26);
+    --own-bg: rgba(23, 76, 76, 0.34);
+    --own-border: rgba(68, 168, 154, 0.28);
+    --green: #91d4ad;
+    --playable-green: #43d98d;
+    --playable-glow: rgba(67, 217, 141, 0.42);
+    --danger: #e24c5c;
+    --danger-hover: #f25e6e;
+    /* Deterministická geometrie jednotek (NIKDY se neroztahují po smrti) */
+    --unit-w: clamp(92px, 7.4vw, 122px);
+    --unit-h: clamp(118px, 18.2dvh, 166px);
+    --unit-art-h: clamp(40px, 6.4dvh, 62px);
+    --unit-gap: 8px;
+    /* Rozměry karet v ruce */
+    --hand-card-w: clamp(134px, 10vw, 156px);
+    --hand-card-h: clamp(184px, 23.5dvh, 218px);
 }
 
-* {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
 }
 
+html,
 body {
     margin: 0;
-    background: #0c1020;
-    color: #e9e8fa;
-}
-
-header {
-    padding: 16px 22px;
-    background: #171b31;
-    border-bottom: 1px solid #343b5b;
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-h1 {
-    font-size: 22px;
-    margin: 0;
-    color: #d7b7ff;
-}
-
-button, select, .btn-link {
-    background: #313b62;
-    color: white;
-    border: 1px solid #6572a2;
-    border-radius: 9px;
-    padding: 9px 12px;
-    cursor: pointer;
-    text-decoration: none;
-    display: inline-block;
-    font: inherit;
+    padding: 0;
+    height: 100%;
+    background: radial-gradient(circle at 20% 0%, rgba(127, 96, 249, 0.14), transparent 44%), radial-gradient(circle at 82% 100%, rgba(36, 120, 114, 0.12), transparent 42%), var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
 }
 
-    button:hover, .btn-link:hover {
-        background: #495886;
-    }
-
-    button:disabled {
-        opacity: .4;
-        cursor: default;
-    }
-
-.primary {
-    background: #6542b4;
+h1, h2, h3, h4, p {
+    margin: 0;
 }
 
-main {
-    max-width: 1240px;
-    margin: auto;
-    padding: 14px;
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    z-index: 2000;
+    padding: 0.6rem 1.25rem 0.7rem;
+    background: #2b1520;
+    color: #ffd5da;
+    border-top: 1px solid var(--danger);
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.5);
 }
 
-.stats {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
-}
-
-.pill {
-    background: #1d2740;
-    border: 1px solid #394667;
-    border-radius: 9px;
-    padding: 9px 12px;
-}
-
-.board {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-}
-
-.lane {
-    background: #171e34;
-    border: 1px solid #3c4769;
-    border-radius: 13px;
-    padding: 10px;
-    min-height: 280px;
-}
-
-    .lane h3 {
-        margin: 0 0 8px;
-        text-align: center;
-    }
-
-.side {
-    min-height: 103px;
-    border: 1px dashed #4b5777;
-    border-radius: 9px;
-    padding: 5px;
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-    align-content: flex-start;
-}
-
-    .side.enemy {
-        background: #321b32;
-    }
-
-    .side.own {
-        background: #172d34;
-    }
-
-.divider {
-    margin: 8px;
-    text-align: center;
-    color: #a8b1cd;
-    font-size: 12px;
-}
-
-.unit {
-    width: 94px;
-    min-height: 150px;
-    border: 1px solid #7789a6;
-    border-radius: 8px;
-    background: #293752;
-    padding: 6px;
-    cursor: pointer;
-    font-size: 11px;
-    user-select: none;
-}
-
-    .unit.selected {
-        outline: 3px solid #e7c36d;
-    }
-
-    .unit .name {
+    #blazor-error-ui a {
+        color: var(--gold);
         font-weight: 700;
     }
 
-    .unit .mini {
-        color: #c8d1e8;
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.85rem;
+        top: 0.55rem;
     }
 
-    .unit .tag {
-        color: #f0cb80;
-    }
+/* ==========================================================================
+   SPOLEČNÁ TLAČÍTKA, VSTUPY A ŠTÍTKY
+   ========================================================================== */
 
-.hand {
-    display: flex;
-    gap: 9px;
-    overflow-x: auto;
-    padding: 12px 0;
-}
-
-.card {
-    min-width: 180px;
-    max-width: 180px;
-    background: linear-gradient(160deg, #30365d, #20273e);
-    border: 1px solid #7564a4;
-    border-radius: 12px;
-    padding: 9px;
-    cursor: pointer;
-    user-select: none;
-}
-
-.dropzone.valid-drop {
-    outline: 2px solid #50c89a;
-    outline-offset: -3px;
-    background: #163d3b;
-}
-
-.card.selected {
-    outline: 3px solid #e7c36d;
-}
-
-.card h4 {
-    margin: 3px 0 8px;
-}
-
-.card p {
-    font-size: 12px;
-    min-height: 44px;
-}
-
-.card small {
-    color: #b6c6df;
-}
-
-.actions {
-    display: flex;
-    gap: 9px;
-    flex-wrap: wrap;
-    margin: 12px 0;
-}
-
-.log {
-    background: #141b2d;
-    border: 1px solid #374362;
-    border-radius: 10px;
-    padding: 12px;
-    max-height: 170px;
-    overflow: auto;
-    font-size: 12px;
-    color: #cbd3e8;
-}
-
-.help {
-    font-size: 13px;
-    line-height: 1.5;
-    color: #b9c3da;
-    margin-top: 12px;
-}
-
-#message {
-    padding: 12px;
-    border-radius: 10px;
-    background: #273452;
-    margin: 10px 0;
-    min-height: 45px;
-}
-
-.overlay {
-    position: fixed;
-    inset: 0;
-    background: #080b17ed;
-    display: flex;
+button,
+.btn-link {
+    appearance: none;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    z-index: 25;
-    padding: 20px;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--border-mid);
+    background: var(--bg-panel-alt);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease, transform 120ms ease, box-shadow 150ms ease, opacity 150ms ease;
 }
 
-.modal {
-    max-width: 530px;
+    button:hover:not(:disabled),
+    .btn-link:hover {
+        background: #232d4f;
+        border-color: rgba(230, 190, 106, 0.6);
+        transform: translateY(-1px);
+    }
+
+    button:active:not(:disabled) {
+        transform: translateY(0);
+    }
+
+    button.primary {
+        background: linear-gradient(135deg, #6d4cf0, var(--violet));
+        border-color: rgba(180, 162, 255, 0.65);
+        color: #fff;
+        box-shadow: 0 4px 16px rgba(127, 96, 249, 0.28);
+    }
+
+        button.primary:hover:not(:disabled) {
+            background: linear-gradient(135deg, #7c5df7, var(--violet-hover));
+            border-color: #d5c7ff;
+        }
+
+/* Červené tlačítko Opustit */
+.btn-leave-danger {
+    background: linear-gradient(135deg, #b8293a, var(--danger));
+    border-color: rgba(255, 160, 170, 0.6);
+    color: #fff;
+    font-weight: 700;
+    box-shadow: 0 4px 14px rgba(226, 76, 92, 0.28);
+}
+
+    .btn-leave-danger:hover:not(:disabled) {
+        background: linear-gradient(135deg, #cc3143, var(--danger-hover));
+        border-color: #ffc5cb;
+        box-shadow: 0 6px 20px rgba(226, 76, 92, 0.44);
+    }
+
+button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+input {
     width: 100%;
-    background: #202943;
-    border: 1px solid #7481ad;
-    border-radius: 18px;
-    padding: 26px;
-    text-align: center;
+    padding: 9px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-mid);
+    background: rgba(10, 14, 26, 0.9);
+    color: var(--text-primary);
+    font-size: 14px;
+    outline: none;
 }
 
-footer {
-    padding: 22px;
-    text-align: center;
-    color: #8896b6;
-    font-size: 12px;
-}
+    input:focus {
+        border-color: var(--violet);
+        box-shadow: 0 0 0 3px var(--violet-soft);
+    }
 
-.card-art {
-    height: 105px;
-    width: 100%;
-    object-fit: cover;
-    border-radius: 8px;
-    margin: 2px 0 6px;
+label {
     display: block;
-    background: #101729;
-}
-
-.unit-art {
-    width: 100%;
-    height: 55px;
-    object-fit: cover;
-    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
     margin-bottom: 5px;
 }
 
-.battle-panel {
-    position: fixed;
-    inset: 0;
-    z-index: 20;
-    background: rgba(5, 8, 20, .93);
-    display: flex;
+.pill {
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    padding: 15px;
-    overflow: auto;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-soft);
+    color: var(--text-secondary);
+    font-size: 12.5px;
 }
 
-.battle-sheet {
-    background: linear-gradient(150deg, #202440, #11192c);
-    border: 1px solid #8466b8;
-    border-radius: 18px;
-    padding: 22px;
-    width: min(840px, 100%);
-    max-height: 94vh;
-    overflow: auto;
-    box-shadow: 0 0 60px #7148c13b;
-}
-
-    .battle-sheet h2 {
-        margin: 0 0 7px;
-        color: #e6c9ff;
+    .pill b {
+        color: var(--text-primary);
     }
 
-.battle-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-}
-
-.battle-group {
-    background: #141e32;
-    border: 1px solid #435075;
-    border-radius: 12px;
-    padding: 12px;
-    min-height: 95px;
-}
-
-    .battle-group h3 {
-        margin: 0 0 8px;
-        font-size: 15px;
-    }
-
-.lost-card {
+.actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     align-items: center;
-    gap: 9px;
-    background: #29243c;
-    border: 1px solid #7c4c68;
-    border-radius: 9px;
-    margin: 6px 0;
-    padding: 6px;
-    animation: loss .65s ease-out both;
 }
 
-    .lost-card img {
-        width: 55px;
-        height: 49px;
-        object-fit: cover;
-        border-radius: 5px;
-        filter: grayscale(.5);
-    }
+/* ==========================================================================
+   LOBBY STRÁNKA
+   ========================================================================== */
 
-    .lost-card b {
-        font-size: 12px;
-    }
-
-    .lost-card small {
-        display: block;
-        color: #b8c1db;
-        font-size: 11px;
-    }
-
-.battle-events {
-    max-height: 170px;
-    overflow: auto;
-    padding: 10px;
-    background: #10172a;
-    border-radius: 10px;
-    font-size: 12px;
-    line-height: 1.65;
+.lobby-page {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
 }
 
-    .battle-events div {
-        border-bottom: 1px solid #28314b;
-        padding: 3px;
-    }
-
-.battle-footer {
+.lobby-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-top: 14px;
+    padding: 14px 24px;
+    background: rgba(15, 20, 36, 0.9);
+    border-bottom: 1px solid var(--border-soft);
 }
 
-.battle-summary {
-    font-size: 13px;
-    color: #d0c5e9;
-}
-
-.battle-sheet .primary {
-    padding: 12px 20px;
-    font-weight: 700;
-}
-
-.battle-heading {
-    animation: appear .5s ease-out;
-}
-
-@keyframes loss {
-    from {
-        opacity: 0;
-        transform: translateY(-12px) scale(1.05);
-        filter: brightness(2);
+    .lobby-header h1 {
+        font-size: 1.2rem;
+        letter-spacing: 0.05em;
+        color: var(--text-primary);
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
     }
 
-    to {
-        opacity: 1;
-        transform: none;
-        filter: none;
-    }
-}
-
-@keyframes appear {
-    from {
-        opacity: 0;
-        transform: translateY(14px);
+    .lobby-header .ver-tag {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
     }
 
-    to {
-        opacity: 1;
-        transform: none;
+    .lobby-header small {
+        color: var(--text-dim);
+        font-size: 12px;
     }
-}
-
-.return-zone {
-    min-height: 64px;
-    border: 1px dashed #6572a2;
-    border-radius: 9px;
-    padding: 10px;
-}
-
-    .return-zone.order-target {
-        outline: 3px solid #50c89a;
-        background: #163d3b;
-    }
-
-.played-event {
-    cursor: pointer;
-    display: inline-block;
-    padding: 8px;
-    margin: 4px;
-    background: #313b62;
-    border-radius: 8px;
-}
-
-#playedEvents {
-    margin: 12px 0;
-    padding: 10px;
-    border: 1px solid #6572a2;
-    border-radius: 9px;
-    background: #171e34;
-}
-
-    #playedEvents h3 {
-        margin: 0 0 4px;
-    }
-
-    #playedEvents p {
-        margin: 0 0 6px;
-        color: #b9c3da;
-        font-size: 13px;
-    }
-
-.lane.valid-drop, .unit.card-target {
-    outline: 2px solid #50c89a;
-    outline-offset: -2px;
-}
-
-.editable-tag {
-    display: block;
-    width: fit-content;
-    margin-top: 4px;
-    padding: 2px 5px;
-    border-radius: 5px;
-    background: #173d35;
-    color: #9de9c9;
-    font-size: 10px;
-    font-weight: 700;
-    cursor: pointer;
-}
 
 .lobby {
-    max-width: 620px;
-    margin: 40px auto;
-    padding: 24px;
-    background: #171e34;
-    border: 1px solid #3c4769;
-    border-radius: 13px;
+    width: min(540px, calc(100% - 32px));
+    margin: auto;
+    padding: 26px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #161d34, #101527);
+    border: 1px solid var(--border-soft);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
-    .lobby label {
-        display: block;
-        margin-bottom: 7px;
-    }
-
-    .lobby input {
-        width: 100%;
-        padding: 10px;
-        background: #0c1020;
-        color: inherit;
-        border: 1px solid #6572a2;
-        border-radius: 8px;
-        font: inherit;
+    .lobby h2 {
+        font-size: 1.3rem;
+        color: var(--text-primary);
+        margin-bottom: 14px;
     }
 
 .auth-box {
     padding: 14px;
-    background: #12172a;
-    border: 1px solid #394667;
-    border-radius: 10px;
+    border-radius: 12px;
+    background: rgba(10, 14, 26, 0.55);
+    border: 1px solid var(--border-soft);
     margin-bottom: 14px;
 }
 
-#lobbyStatus, #inviteBox, #onlineStatus {
-    margin: 12px 0;
+    .auth-box .actions,
+    #lobbyActions {
+        margin-top: 14px;
+    }
+
+#lobbyStatus {
+    margin-top: 14px;
+    min-height: 20px;
+    font-size: 13px;
+    color: var(--gold);
 }
 
-#copyInvite {
-    margin-top: 8px;
+#inviteBox {
+    margin-top: 14px;
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(230, 190, 106, 0.08);
+    border: 1px solid rgba(230, 190, 106, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
-#blazor-error-ui {
-    background: #441626;
-    color: #ffd6e0;
-    bottom: 0;
-    display: none;
-    left: 0;
-    padding: 10px 20px;
-    position: fixed;
+.lobby-footer {
+    text-align: center;
+    padding: 14px;
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+/* ==========================================================================
+   PLNĚ OBRAZOVKOVÁ HERNÍ ARÉNA (100dvh GAME UI)
+   ========================================================================== */
+
+.game-shell {
+    height: 100dvh;
     width: 100%;
-    z-index: 1000;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: 50px minmax(0, 1fr) auto;
+    position: relative;
 }
 
-@media(max-width:680px) {
-    .board {
-        gap: 5px;
+    .game-shell.turn-mine {
+        box-shadow: inset 0 2px 0 rgba(67, 217, 141, 0.65);
     }
 
-    .lane {
-        padding: 5px;
-        min-height: 255px;
+    .game-shell.turn-opponent {
+        box-shadow: inset 0 2px 0 rgba(127, 96, 249, 0.45);
     }
 
-        .lane h3 {
-            font-size: 12px;
+    .game-shell.turn-combat {
+        box-shadow: inset 0 2px 0 rgba(230, 190, 106, 0.78);
+    }
+
+/* ---------- 1. HORNÍ HUD LIŠTA ---------- */
+.hud-top {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+    background: rgba(13, 18, 34, 0.94);
+    border-bottom: 1px solid var(--border-soft);
+    z-index: 30;
+}
+
+.hud-top-left,
+.hud-top-center,
+.hud-top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.hud-top-center {
+    justify-content: center;
+}
+
+.hud-top-right {
+    justify-content: flex-end;
+}
+
+.brand-chip {
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    color: var(--text-primary);
+    padding-right: 10px;
+    border-right: 1px solid var(--border-soft);
+    white-space: nowrap;
+}
+
+.opponent-hud {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.player-badge {
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 155px;
+}
+
+.enemy-badge {
+    background: rgba(186, 76, 120, 0.18);
+    border: 1px solid rgba(186, 76, 120, 0.38);
+    color: #ffd3e2;
+}
+
+.own-badge {
+    background: rgba(68, 168, 154, 0.18);
+    border: 1px solid rgba(68, 168, 154, 0.42);
+    color: #c8f5eb;
+}
+
+.hp-pill,
+.meta-pill,
+.round-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-soft);
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+    .hp-pill b,
+    .round-chip b {
+        color: var(--text-primary);
+    }
+
+.turn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+}
+
+    .turn-pill.is-mine {
+        background: rgba(67, 217, 141, 0.18);
+        border: 1px solid rgba(67, 217, 141, 0.65);
+        color: #c7f8da;
+        box-shadow: 0 0 16px rgba(67, 217, 141, 0.22);
+    }
+
+    .turn-pill.is-opponent {
+        background: rgba(127, 96, 249, 0.18);
+        border: 1px solid rgba(162, 142, 255, 0.45);
+        color: #d6cbff;
+    }
+
+    .turn-pill.is-combat {
+        background: rgba(230, 190, 106, 0.20);
+        border: 1px solid rgba(230, 190, 106, 0.65);
+        color: #ffe5a3;
+    }
+
+    .turn-pill.is-finished {
+        background: rgba(230, 190, 106, 0.26);
+        border: 1px solid var(--gold);
+        color: var(--gold);
+    }
+
+.hud-icon-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-soft);
+    color: var(--text-secondary);
+}
+
+    .hud-icon-btn:hover,
+    .hud-icon-btn.is-active {
+        background: rgba(127, 96, 249, 0.22);
+        border-color: rgba(162, 142, 255, 0.55);
+        color: var(--text-primary);
+    }
+
+.hud-top-right .btn-leave-danger {
+    padding: 5px 12px;
+    font-size: 12px;
+    border-radius: 8px;
+}
+
+.count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #c93345;
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+/* ---------- 2. STŘEDNÍ HERNÍ ARÉNA + RUKA SOUPEŘE NAPROTI U STOLU ---------- */
+.arena-stage {
+    min-height: 0;
+    padding: 0 18px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+    overflow: hidden;
+}
+
+.opponent-table-row {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    position: relative;
+}
+
+/* Vějíř rubů karet soupeře vykukující seshora naproti hráči */
+.opponent-hand-fan {
+    grid-column: 2;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    height: 44px;
+    padding: 0 14px;
+    pointer-events: auto;
+    user-select: none;
+}
+
+.opponent-card-back {
+    width: 48px;
+    height: 66px;
+    margin-inline: clamp(-14px, calc(-1.4px * var(--opp-count, 4)), -4px);
+    border-radius: 7px;
+    background: radial-gradient(circle at 50% 50%, rgba(230, 190, 106, 0.18), transparent 62%), repeating-linear-gradient( 135deg, rgba(127, 96, 249, 0.14) 0 4px, rgba(16, 21, 38, 0.9) 4px 8px ), linear-gradient(180deg, #211c3a, #11162a);
+    border: 1px solid rgba(230, 190, 106, 0.36);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 8px;
+    z-index: var(--opp-z, 1);
+    transform-origin: top center;
+    transform: translateY(calc(-24px - var(--opp-abs, 0) * var(--opp-abs, 0) * 1.6px)) rotate(calc(var(--opp-offset, 0) * -3deg));
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.opponent-hand-fan:hover .opponent-card-back {
+    transform: translateY(calc(-18px - var(--opp-abs, 0) * var(--opp-abs, 0) * 1.4px)) rotate(calc(var(--opp-offset, 0) * -3.4deg));
+}
+
+.card-back-sigil {
+    font-size: 14px;
+    color: rgba(230, 190, 106, 0.72);
+    text-shadow: 0 0 8px rgba(230, 190, 106, 0.4);
+}
+
+.arena-ticker {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 12px;
+    border-radius: 10px;
+    background: rgba(19, 25, 45, 0.78);
+    border: 1px solid var(--border-soft);
+    min-width: 0;
+    max-width: 100%;
+    align-self: center;
+}
+
+.ticker-message {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ticker-events {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ticker-events-label {
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+.played-event {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(230, 190, 106, 0.14);
+    border: 1px solid rgba(230, 190, 106, 0.48);
+    color: #ffe2a1;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .played-event:hover {
+        background: rgba(230, 190, 106, 0.28);
+    }
+
+/* 3 Éry přes střední plochu */
+.board {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: min(1480px, 100%);
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.lane {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px 10px 10px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(20, 26, 46, 0.92), rgba(14, 18, 33, 0.95));
+    border: 1px solid var(--border-soft);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+    .lane.is-selected-era {
+        border-color: var(--gold);
+        box-shadow: 0 0 0 1px rgba(230, 190, 106, 0.25);
+    }
+
+    .lane.valid-drop {
+        border-color: var(--playable-green);
+        box-shadow: 0 0 0 1px rgba(67, 217, 141, 0.45), inset 0 0 24px rgba(67, 217, 141, 0.10);
+    }
+
+.lane-title {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 0;
+}
+
+.lane .side {
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    padding: 6px;
+    border-radius: 10px;
+    position: relative;
+    overflow: visible;
+    contain: layout style;
+    transition: background 180ms ease, border-color 180ms ease;
+}
+
+    .lane .side.enemy {
+        background: var(--enemy-bg);
+        border: 1px dashed var(--enemy-border);
+    }
+
+    .lane .side.own {
+        background: var(--own-bg);
+        border: 1px dashed var(--own-border);
+        cursor: pointer;
+    }
+
+        .lane .side.own.valid-drop {
+            border-color: var(--playable-green);
+            background: rgba(44, 150, 114, 0.32);
         }
 
-    .unit {
-        width: 100%;
-        min-height: 130px;
-        padding: 4px;
+.empty-zone-hint {
+    font-size: 12px;
+    color: rgba(210, 220, 245, 0.52);
+    text-align: center;
+    pointer-events: none;
+    user-select: none;
+}
+
+.scar-badge {
+    position: absolute;
+    top: 5px;
+    right: 7px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(120, 18, 32, 0.88);
+    border: 1px solid rgba(240, 109, 122, 0.55);
+    color: #ffc2c8;
+    font-size: 11px;
+    font-weight: 700;
+    z-index: 12;
+    pointer-events: none;
+}
+
+.divider {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+    cursor: pointer;
+    user-select: none;
+    line-height: 1.2;
+}
+
+    .divider:hover {
+        color: var(--gold);
     }
 
-        .unit .mini {
-            font-size: 10px;
-        }
+/* ==========================================================================
+   JEDNOTKY NA BOJIŠTI (FIXNÍ VELIKOST + PLYNULÉ SESUNUTÍ PO SMRTI)
+   ========================================================================== */
 
-    .card {
-        min-width: 158px;
+.unit-slot {
+    flex: 0 0 var(--unit-w);
+    width: var(--unit-w);
+    height: var(--unit-h);
+    margin-inline: calc(var(--unit-gap) / 2);
+    position: relative;
+    overflow: visible;
+    transition: width 340ms cubic-bezier(0.22, 1, 0.36, 1), flex-basis 340ms cubic-bezier(0.22, 1, 0.36, 1), margin-inline 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: width, margin-inline;
+}
+
+    .unit-slot.unit-slot-exiting {
+        flex-basis: 0;
+        width: 0;
+        margin-inline: 0;
+        overflow: hidden;
+        pointer-events: none;
     }
 
-    .side {
-        min-height: 100px;
+.unit {
+    --anim-lunge: none;
+    --anim-hit: none;
+    --anim-death: none;
+    width: var(--unit-w);
+    min-width: var(--unit-w);
+    max-width: var(--unit-w);
+    height: var(--unit-h);
+    min-height: var(--unit-h);
+    max-height: var(--unit-h);
+    padding: 5px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #1f2844, #141a2e);
+    border: 1px solid var(--border-mid);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    cursor: pointer;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+    .unit.is-enemy {
+        border-color: rgba(210, 96, 138, 0.38);
     }
 
-    header {
-        padding: 12px;
+    .unit.is-own {
+        border-color: rgba(88, 192, 174, 0.38);
     }
 
-    .unit-art {
-        height: 44px;
-    }
-
-    .battle-sheet {
-        padding: 13px;
-    }
-
-    .battle-grid {
-        gap: 7px;
-    }
-
-    .battle-group {
-        padding: 8px;
-    }
-
-    .card-art {
-        height: 95px;
+@starting-style {
+    .unit-slot > .unit {
+        opacity: 0;
+        transform: translateY(8px) scale(0.94);
     }
 }
 
-/* --- VIZUÁLNÍ VYHODNOCENÍ SOUBOJE A ANIMACE --- */
+.unit:hover {
+    border-color: var(--gold);
+    transform: translateY(-2px);
+}
 
-.combat-banner {
+.unit.selected {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold-soft), 0 10px 24px rgba(0, 0, 0, 0.6);
+    transform: translateY(-3px);
+}
+
+.unit.card-target {
+    border-color: var(--playable-green);
+    box-shadow: 0 0 0 2px rgba(67, 217, 141, 0.45);
+}
+
+.unit-art-wrap {
+    width: 100%;
+    height: var(--unit-art-h);
+    min-height: var(--unit-art-h);
+    max-height: var(--unit-art-h);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #0b0f1d;
+    flex-shrink: 0;
+}
+
+.unit-art {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.unit .name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+
+.unit-stats-row,
+.card-stats-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.15;
+    white-space: nowrap;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.stat-power {
+    background: rgba(230, 190, 106, 0.16);
+    border-color: rgba(230, 190, 106, 0.42);
+    color: #ffe4a6;
+}
+
+.stat-hp {
+    background: rgba(240, 109, 122, 0.18);
+    border-color: rgba(240, 109, 122, 0.42);
+    color: #ffc2c9;
+}
+
+.stat-spell {
+    background: rgba(127, 96, 249, 0.22);
+    border-color: rgba(162, 142, 255, 0.45);
+    color: #dcd2ff;
+}
+
+.unit-footer-row {
+    margin-top: auto;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    background: linear-gradient(90deg, #2b1d42, #1b2845);
-    border: 1px solid #9c72e8;
-    border-radius: 11px;
-    padding: 10px 14px;
-    margin-bottom: 12px;
-    box-shadow: 0 0 25px rgba(132, 102, 184, 0.35);
-    animation: appear .35s ease-out;
+    gap: 4px;
+    font-size: 9.5px;
+    color: var(--text-secondary);
 }
 
-.combat-banner-sub {
-    display: block;
-    font-size: 13px;
-    color: #d3c9ec;
-    margin-top: 2px;
+.unit-status {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.dmg-pill {
-    background: #6e1e35;
-    color: #ffd6e0;
-    padding: 1px 6px;
+.unit-id {
+    color: var(--text-dim);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    flex-shrink: 0;
+}
+
+.unit-return-pill {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    z-index: 8;
+    padding: 2px 6px;
     border-radius: 6px;
+    font-size: 10px;
     font-weight: 700;
-    font-size: 12px;
-    margin-left: 4px;
+    background: rgba(15, 20, 36, 0.92);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    backdrop-filter: blur(6px);
 }
+
+    .unit-return-pill:hover {
+        background: var(--gold);
+        color: #141008;
+        transform: none;
+    }
+
+/* ==========================================================================
+   BOJOVÉ ANIMACE BEZ PROBLIKU
+   ========================================================================== */
 
 .combat-badge {
     position: absolute;
-    top: -10px;
-    right: -6px;
-    padding: 2px 7px;
-    border-radius: 8px;
+    top: 5px;
+    right: 5px;
+    z-index: 9;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
     font-weight: 800;
-    font-size: 12px;
-    z-index: 5;
-    animation: floatDmg 1.2s ease-out forwards;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    animation: badgePop 340ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both;
 }
 
     .combat-badge.dmg {
-        background: #b8253c;
+        background: #c93345;
         color: #fff;
-        border: 1px solid #ff8fa3;
+        border: 1px solid #ff9aa5;
     }
 
     .combat-badge.direct {
-        left: -6px;
+        left: 5px;
         right: auto;
-        background: #7c3aed;
-        color: #fff;
-        border: 1px solid #d8b4fe;
+        background: #b87a14;
+        color: #fff7e0;
+        border: 1px solid #ffe09e;
     }
 
 .combat-overlay {
     position: absolute;
     inset: 0;
-    border-radius: 7px;
+    z-index: 10;
     display: flex;
     align-items: center;
     justify-content: center;
     text-align: center;
-    font-weight: 800;
-    font-size: 11px;
     padding: 4px;
-    z-index: 4;
-    letter-spacing: 0.5px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    backdrop-filter: blur(2px);
+    animation: overlayReveal 340ms ease 820ms both;
 }
 
     .combat-overlay.destroyed {
-        background: rgba(90, 16, 30, 0.72);
-        color: #ffccd5;
-        text-shadow: 0 1px 4px #000;
+        background: rgba(110, 16, 28, 0.72);
+        color: #ffd5da;
     }
 
     .combat-overlay.collapse {
-        background: rgba(58, 22, 99, 0.78);
-        color: #e9d5ff;
-        text-shadow: 0 1px 4px #000;
+        background: rgba(68, 28, 128, 0.76);
+        color: #e9dbff;
     }
 
-.combat-lunge-up {
-    animation: lungeUp 0.9s cubic-bezier(.22, .61, .36, 1);
+.unit.combat-lunge-up {
+    --anim-lunge: combatLungeUp 560ms cubic-bezier(0.22, 1, 0.36, 1) 100ms 1 both;
 }
 
-.combat-lunge-down {
-    animation: lungeDown 0.9s cubic-bezier(.22, .61, .36, 1);
+.unit.combat-lunge-down {
+    --anim-lunge: combatLungeDown 560ms cubic-bezier(0.22, 1, 0.36, 1) 100ms 1 both;
 }
 
-.combat-hit {
-    animation: hitFlash 0.9s ease-out;
+.unit.combat-hit {
+    --anim-hit: combatHit 520ms ease 460ms 1 both;
 }
 
-.combat-dying {
-    animation: lungeUp 0.9s ease-out, shatterCard 1.4s ease-in 1.1s forwards;
-    border-color: #ff4d6d !important;
+.unit.combat-dying {
+    --anim-death: combatDying 900ms cubic-bezier(0.4, 0, 0.2, 1) 1150ms 1 forwards;
 }
 
-.combat-collapsing {
-    animation: timeGlitch 1.6s ease-in 1.9s forwards;
-    border-color: #c084fc !important;
+.unit.combat-collapsing {
+    --anim-death: combatCollapsing 950ms cubic-bezier(0.4, 0, 0.2, 1) 1250ms 1 forwards;
 }
 
-.graveyard-strip {
-    margin: 14px 0;
-    padding: 12px;
-    background: #13192b;
-    border: 1px solid #394466;
-    border-radius: 12px;
+.unit.combat-lunge-up,
+.unit.combat-lunge-down,
+.unit.combat-hit,
+.unit.combat-dying,
+.unit.combat-collapsing {
+    animation: var(--anim-lunge), var(--anim-hit), var(--anim-death);
 }
 
-    .graveyard-strip h3 {
-        margin: 0 0 8px;
-        font-size: 15px;
-        color: #d7b7ff;
-    }
-
-    .graveyard-strip h4 {
-        margin: 0 0 6px;
-        font-size: 13px;
-        color: #b8c1db;
-    }
-
-.graveyard-cards {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+.unit.unit-gone {
+    opacity: 0;
+    scale: 0.82;
+    filter: grayscale(1) blur(2px);
+    animation: none;
+    pointer-events: none;
 }
 
-@keyframes lungeUp {
+@keyframes combatLungeUp {
     0% {
-        transform: translateY(0);
+        translate: 0 0;
     }
 
-    40% {
-        transform: translateY(-18px) scale(1.06);
-        z-index: 10;
+    38% {
+        translate: 0 -20px;
     }
 
     100% {
-        transform: translateY(0);
+        translate: 0 0;
     }
 }
 
-@keyframes lungeDown {
+@keyframes combatLungeDown {
     0% {
-        transform: translateY(0);
+        translate: 0 0;
     }
 
-    40% {
-        transform: translateY(18px) scale(1.06);
-        z-index: 10;
+    38% {
+        translate: 0 20px;
     }
 
     100% {
-        transform: translateY(0);
+        translate: 0 0;
     }
 }
 
-@keyframes hitFlash {
-    0%, 100% {
-        box-shadow: none;
+@keyframes combatHit {
+    0% {
+        border-color: var(--border-mid);
+    }
+
+    35% {
+        box-shadow: 0 0 0 3px rgba(240, 109, 122, 0.78), 0 0 22px rgba(240, 109, 122, 0.55);
+        border-color: #ff8e9b;
+    }
+
+    100% {
+        border-color: rgba(240, 109, 122, 0.55);
+    }
+}
+
+@keyframes combatDying {
+    0% {
+        opacity: 1;
+        scale: 1;
+        filter: saturate(1) blur(0);
     }
 
     45% {
-        box-shadow: 0 0 18px #ff4d6d;
-        filter: brightness(1.5);
-    }
-}
-
-@keyframes floatDmg {
-    0% {
-        opacity: 0;
-        transform: translateY(6px) scale(0.8);
-    }
-
-    20% {
-        opacity: 1;
-        transform: translateY(-4px) scale(1.1);
-    }
-
-    85% {
-        opacity: 1;
-        transform: translateY(-12px);
-    }
-
-    100% {
-        opacity: 0;
-        transform: translateY(-18px);
-    }
-}
-
-@keyframes shatterCard {
-    0% {
-        opacity: 1;
-        transform: scale(1);
-        filter: none;
-    }
-
-    40% {
         opacity: 0.85;
-        transform: scale(0.95) rotate(-3deg);
-        filter: grayscale(0.8) contrast(1.4);
+        scale: 0.96;
+        filter: saturate(0.25) blur(0);
     }
 
     100% {
-        opacity: 0.25;
-        transform: scale(0.85) translateY(8px);
-        filter: grayscale(1) blur(1px);
-    }
-}
-
-@keyframes timeGlitch {
-    0% {
-        opacity: 1;
-        transform: skewX(0deg);
-        filter: none;
-    }
-
-    25% {
-        opacity: 0.9;
-        transform: skewX(-12deg) scale(1.04);
-        filter: hue-rotate(90deg) brightness(1.6);
-    }
-
-    55% {
-        opacity: 0.6;
-        transform: skewX(10deg) scale(0.92);
-        filter: hue-rotate(180deg) blur(1px);
-    }
-
-    100% {
-        opacity: 0.2;
-        transform: scale(0.8);
+        opacity: 0;
+        scale: 0.82;
         filter: grayscale(1) blur(2px);
     }
 }
 
-.unit {
-    position: relative;
-    /* Plynulý přechod šířky, okrajů a mezer při odebírání prvků */
-    transition: transform 0.4s ease, opacity 0.4s ease, max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1), margin 0.5s cubic-bezier(0.4, 0, 0.2, 1), padding 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-    max-width: 120px;
-    overflow: hidden;
-}
-
-.combat-dying {
-    animation: lungeUp 0.9s ease-out, shatterCardAndCollapse 1.4s cubic-bezier(0.4, 0, 0.2, 1) 1.1s forwards;
-    border-color: #ff4d6d !important;
-}
-
-.combat-collapsing {
-    opacity: 0 !important;
-    max-width: 0 !important;
-    min-width: 0 !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-    border-width: 0 !important;
-    transform: scale(0.4);
-    pointer-events: none;
-}
-
-@keyframes shatterCardAndCollapse {
+@keyframes combatCollapsing {
     0% {
         opacity: 1;
-        transform: scale(1);
-        max-width: 120px;
+        scale: 1;
+        rotate: 0deg;
+        filter: hue-rotate(0deg) blur(0);
+    }
+
+    45% {
+        opacity: 0.8;
+        scale: 0.94;
+        rotate: -3deg;
+        filter: hue-rotate(40deg) blur(1px);
     }
 
     100% {
         opacity: 0;
-        transform: scale(0.5) translateY(10px);
-        max-width: 0;
-        margin-left: 0;
-        margin-right: 0;
-        padding-left: 0;
-        padding-right: 0;
-        border-width: 0;
+        scale: 0.76;
+        rotate: 5deg;
+        filter: grayscale(1) blur(3px);
+    }
+}
+
+@keyframes badgePop {
+    0% {
+        opacity: 0;
+        transform: scale(0.55) translateY(5px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes overlayReveal {
+    0% {
+        opacity: 0;
+    }
+
+    100% {
+        opacity: 1;
+    }
+}
+
+.combat-banner.combat-banner-floating {
+    position: absolute;
+    top: 48px;
+    left: 50%;
+    transform: translateX(-50%) translateY(0);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 20px;
+    border-radius: 12px;
+    background: rgba(15, 20, 36, 0.94);
+    border: 1px solid rgba(230, 190, 106, 0.58);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(12px);
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 280ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+    .combat-banner.combat-banner-floating {
+        opacity: 0;
+        transform: translateX(-50%) translateY(-12px);
+    }
+}
+
+.combat-banner.combat-banner-floating.is-exiting {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px);
+}
+
+.combat-banner strong {
+    color: var(--gold);
+    font-size: 13px;
+}
+
+.combat-banner-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.dmg-pill {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(240, 109, 122, 0.22);
+    border: 1px solid rgba(240, 109, 122, 0.5);
+    color: #ffa8b1;
+    font-weight: 700;
+    font-size: 11px;
+}
+
+/* ==========================================================================
+   3. KOMPAKTNÍ SPODNÍ HUD PEVNĚ OKOLO KARET (CENTROVANÝ PULT)
+   ========================================================================== */
+
+.hud-bottom {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    padding: 8px 18px 10px;
+    background: linear-gradient(180deg, rgba(16, 22, 40, 0.92), rgba(10, 14, 26, 0.98));
+    border-top: 1px solid var(--border-soft);
+    position: relative;
+    z-index: 40;
+    overflow: visible;
+    transition: background 200ms ease, border-color 200ms ease;
+}
+
+    .hud-bottom.is-return-active {
+        border-top-color: var(--gold);
+        background: linear-gradient(180deg, rgba(230, 190, 106, 0.18), rgba(14, 18, 33, 0.98));
+    }
+
+/* Celý pult pevně sevřený okolo vějíře karet (žádné prázdné díry na širokých monitorech) */
+.hud-bottom-cluster {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 20px;
+    width: fit-content;
+    max-width: 100%;
+    overflow: visible;
+}
+
+/* Levý panel hráče */
+.hud-player-panel {
+    flex: 0 0 212px;
+    width: 212px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(11, 15, 29, 0.78);
+    border: 1px solid var(--border-soft);
+    align-self: center;
+}
+
+.player-identity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.deck-counter {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-soft);
+    white-space: nowrap;
+}
+
+.stat-meter,
+.energy-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.stat-meter-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+    .stat-meter-head b {
+        color: var(--text-primary);
+    }
+
+.energy-val-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.energy-bonus-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    background: rgba(127, 96, 249, 0.28);
+    border: 1px solid rgba(162, 142, 255, 0.65);
+    color: #e4dcff;
+}
+
+.hp-bar-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.hp-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #d84c64, #f07b8a);
+    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.energy-pips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+}
+
+.energy-pip {
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    transform: rotate(45deg);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(162, 178, 220, 0.25);
+    transition: background 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+    .energy-pip.is-filled {
+        background: linear-gradient(135deg, #f5d887, #c99228);
+        border-color: #fff0c2;
+        box-shadow: 0 0 10px rgba(230, 190, 106, 0.62);
+    }
+
+    /* Bonusový krystal z Mága v Budoucnosti – vizuálně jasně odlišený */
+    .energy-pip.is-bonus {
+        background: linear-gradient(135deg, #c7b8ff, var(--violet));
+        border-color: #efe9ff;
+        box-shadow: 0 0 12px rgba(144, 116, 255, 0.85);
+    }
+
+/* Střední panel: Ruka ve vějíři */
+.hud-hand-stage {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    overflow: visible;
+    position: relative;
+}
+
+.hand-status-strip {
+    margin-bottom: 6px;
+}
+
+.hand-state-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-soft);
+    color: var(--text-secondary);
+}
+
+    .hand-state-pill.is-locked {
+        background: rgba(127, 96, 249, 0.16);
+        border-color: rgba(162, 142, 255, 0.45);
+        color: #d7ccff;
+        font-weight: 600;
+    }
+
+    .hand-state-pill.is-return {
+        background: rgba(230, 190, 106, 0.22);
+        border-color: var(--gold);
+        color: #ffe8ad;
+        font-weight: 700;
+    }
+
+.hand.hand-fan {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: flex-end;
+    overflow: visible;
+    max-width: 100%;
+    min-height: var(--hand-card-h);
+    padding: 0 10px;
+}
+
+.hand-empty {
+    align-self: center;
+    font-size: 13px;
+    color: var(--text-dim);
+    padding-inline: 24px;
+}
+
+.hand-slot {
+    position: relative;
+    flex: 0 0 var(--hand-card-w);
+    width: var(--hand-card-w);
+    height: var(--hand-card-h);
+    margin-inline: clamp(-24px, calc(-2.4px * var(--hand-count, 4)), -4px);
+    z-index: var(--card-z, 1);
+    transition: margin-inline 200ms cubic-bezier(0.22, 1, 0.36, 1), z-index 0s;
+}
+
+/* Samotná karta v ruce */
+.card {
+    width: 100%;
+    height: 100%;
+    padding: 7px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #212a48, #141b30 68%, #101526);
+    border: 1px solid rgba(162, 178, 220, 0.26);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+    user-select: none;
+    transform-origin: bottom center;
+    transform: translateY(calc(var(--hand-abs, 0) * var(--hand-abs, 0) * 3px)) rotate(calc(var(--hand-offset, 0) * 2deg));
+    transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 210ms ease, border-color 180ms ease, filter 200ms ease, opacity 180ms ease;
+    will-change: transform;
+}
+
+    /* HRATELNÁ KARTA: jasné zelené podsvícení */
+    .card.is-playable {
+        cursor: grab;
+        border-color: var(--playable-green);
+        box-shadow: 0 0 0 1px rgba(67, 217, 141, 0.55), 0 0 18px var(--playable-glow), 0 8px 22px rgba(0, 0, 0, 0.55);
+    }
+
+    /* NEHRATELNÁ KARTA (málo energie, plné řádky, bez cíle, nebo tah soupeře): ŽÁDNÉ podsvícení */
+    .card.is-unplayable {
+        cursor: zoom-in;
+        border-color: rgba(162, 178, 220, 0.22);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
+        filter: saturate(0.76) brightness(0.84);
+    }
+
+/* Horní lišta karty: pevný nezalamující se ukazatel energie */
+.card-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    flex-shrink: 0;
+    min-width: 0;
+}
+
+.card-cost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--gold);
+    background: rgba(230, 190, 106, 0.14);
+    border: 1px solid rgba(230, 190, 106, 0.38);
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+
+    .card-cost.cost-low {
+        color: #ffa5ae;
+        background: rgba(240, 109, 122, 0.18);
+        border-color: rgba(240, 109, 122, 0.45);
+    }
+
+.card-eras {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: right;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.card-art-wrap {
+    width: 100%;
+    height: clamp(54px, 7.2dvh, 72px);
+    min-height: 52px;
+    border-radius: 7px;
+    overflow: hidden;
+    background: #0b0f1d;
+    flex-shrink: 0;
+}
+
+.card-art {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.card-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+}
+
+.card-desc {
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: var(--text-secondary);
+    text-align: center;
+    overflow: hidden;
+    flex: 1 1 auto;
+}
+
+/* Hover: hladce zvedne a zvětší kartu k přečtení */
+.hand-slot:hover {
+    z-index: 90;
+}
+
+    .hand-slot:hover > .card {
+        transform: translateY(-42px) rotate(0deg) scale(1.18);
+        filter: none;
+    }
+
+        .hand-slot:hover > .card.is-playable {
+            border-color: #6ff2ae;
+            box-shadow: 0 0 0 2px rgba(67, 217, 141, 0.72), 0 0 28px rgba(67, 217, 141, 0.52), 0 22px 48px rgba(0, 0, 0, 0.80);
+        }
+
+        .hand-slot:hover > .card.is-unplayable {
+            border-color: rgba(185, 198, 232, 0.52);
+            box-shadow: 0 22px 48px rgba(0, 0, 0, 0.80);
+        }
+
+/* Vybraná karta připravená k vyložení */
+.hand-slot.is-selected {
+    z-index: 95;
+}
+
+    .hand-slot.is-selected > .card,
+    .card.selected {
+        transform: translateY(-48px) rotate(0deg) scale(1.18);
+        filter: none;
+        border-color: var(--gold);
+        box-shadow: 0 0 0 2px var(--gold), 0 0 26px rgba(230, 190, 106, 0.42), 0 24px 52px rgba(0, 0, 0, 0.84);
+    }
+
+.hand-slot.is-dragging > .card {
+    opacity: 0.42;
+}
+
+.hand-slot:has(+ .hand-slot:hover) > .card {
+    transform: translateX(-18px) translateY(calc(var(--hand-abs, 0) * var(--hand-abs, 0) * 3px)) rotate(calc(var(--hand-offset, 0) * 2deg - 1.5deg));
+}
+
+.hand-slot:hover + .hand-slot > .card {
+    transform: translateX(18px) translateY(calc(var(--hand-abs, 0) * var(--hand-abs, 0) * 3px)) rotate(calc(var(--hand-offset, 0) * 2deg + 1.5deg));
+}
+
+/* Pravý ovládací panel přimknutý ke kartám */
+.hud-controls-panel {
+    flex: 0 0 198px;
+    width: 198px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-self: center;
+}
+
+.end-turn-btn {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    background: #1a2138;
+    border: 1px solid var(--border-mid);
+    color: var(--text-dim);
+}
+
+    .end-turn-btn.is-ready {
+        background: linear-gradient(135deg, #c9942d, var(--gold));
+        border-color: #fff0c2;
+        color: #161006;
+        box-shadow: 0 6px 22px rgba(230, 190, 106, 0.34);
+    }
+
+        .end-turn-btn.is-ready:hover:not(:disabled) {
+            background: linear-gradient(135deg, #d8a238, #f2cd7c);
+            box-shadow: 0 8px 28px rgba(230, 190, 106, 0.48);
+        }
+
+.hud-sub-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+    .hud-sub-actions > button {
+        width: 100%;
+        padding: 7px 10px;
+        font-size: 12.5px;
+    }
+
+.order-btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+    .order-btn-row button {
+        padding: 6px 6px;
+        font-size: 11.5px;
+    }
+
+/* ==========================================================================
+   4. ZTMAVENÉ PŘEKRYVNÉ MODÁLY (REKAPITULACE KOLA, KONEC ZÁPASU, POTVRZENÍ)
+   ========================================================================== */
+
+.dim-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    background: rgba(4, 7, 15, 0.76);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: dimFadeIn 240ms ease both;
+}
+
+@keyframes dimFadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes modalPopIn {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+/* Rekapitulační modal kola */
+.recap-modal {
+    width: min(640px, 100%);
+    padding: 22px 26px 18px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #1b223d, #11162a);
+    border: 1px solid rgba(230, 190, 106, 0.56);
+    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.82), 0 0 40px rgba(230, 190, 106, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    animation: modalPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.recap-kicker {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: var(--gold);
+}
+
+.recap-title {
+    font-size: 24px;
+    color: var(--text-primary);
+}
+
+.recap-stability-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.recap-player-card {
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(9, 13, 24, 0.65);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+    .recap-player-card.is-self {
+        border-color: rgba(68, 168, 154, 0.42);
+    }
+
+    .recap-player-card.is-foe {
+        border-color: rgba(186, 76, 120, 0.42);
+    }
+
+.recap-player-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.recap-hp-change {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+    .recap-hp-change b {
+        color: var(--text-primary);
+    }
+
+.recap-no-loss {
+    font-size: 12px;
+    color: var(--green);
+}
+
+.recap-casualties {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+.recap-casualty-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: rgba(25, 32, 56, 0.85);
+    border: 1px solid rgba(240, 109, 122, 0.28);
+}
+
+    .recap-casualty-chip img {
+        width: 30px;
+        height: 30px;
+        border-radius: 5px;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .recap-casualty-chip span {
+        display: flex;
+        flex-direction: column;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    .recap-casualty-chip small {
+        font-size: 10.5px;
+        color: var(--text-secondary);
+    }
+
+.recap-next-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-soft);
+}
+
+    .recap-next-strip b {
+        color: var(--text-primary);
+    }
+
+.recap-timer-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10);
+    overflow: hidden;
+    margin-top: 2px;
+}
+
+.recap-timer-bar {
+    height: 100%;
+    width: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--violet), var(--gold));
+    transform-origin: left center;
+    animation: recapCountdown 3800ms linear forwards;
+}
+
+@keyframes recapCountdown {
+    from {
+        transform: scaleX(1);
+    }
+
+    to {
+        transform: scaleX(0);
+    }
+}
+
+.recap-skip-hint {
+    font-size: 11px;
+    color: var(--text-dim);
+    cursor: pointer;
+}
+
+/* Obrazovka konce zápasu */
+.match-end-modal {
+    width: min(560px, 100%);
+    padding: 28px 30px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, #1b2340, #101528);
+    border: 1px solid rgba(230, 190, 106, 0.55);
+    box-shadow: 0 32px 84px rgba(0, 0, 0, 0.86);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    animation: modalPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+    .match-end-modal.result-win {
+        border-color: rgba(67, 217, 141, 0.65);
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.86), 0 0 46px rgba(67, 217, 141, 0.18);
+    }
+
+    .match-end-modal.result-loss {
+        border-color: rgba(226, 76, 92, 0.65);
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.86), 0 0 46px rgba(226, 76, 92, 0.18);
+    }
+
+.match-end-badge {
+    padding: 6px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    background: rgba(230, 190, 106, 0.18);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+}
+
+.result-win .match-end-badge {
+    background: rgba(67, 217, 141, 0.18);
+    border-color: var(--playable-green);
+    color: #b8ffd8;
+}
+
+.result-loss .match-end-badge {
+    background: rgba(226, 76, 92, 0.20);
+    border-color: var(--danger);
+    color: #ffc5cb;
+}
+
+.match-end-modal h2 {
+    font-size: 22px;
+    color: var(--text-primary);
+}
+
+.match-end-sub {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.match-end-scoreboard {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.score-box {
+    padding: 14px;
+    border-radius: 12px;
+    background: rgba(9, 13, 24, 0.68);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+    .score-box.is-winner {
+        border-color: rgba(230, 190, 106, 0.65);
+        background: rgba(230, 190, 106, 0.08);
+    }
+
+.score-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text-primary);
+}
+
+.score-nums {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+    .score-nums b {
+        color: var(--text-primary);
+    }
+
+.rematch-notice {
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(127, 96, 249, 0.20);
+    border: 1px solid rgba(162, 142, 255, 0.55);
+    color: #e4dcff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.match-end-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 4px;
+    width: 100%;
+    justify-content: center;
+}
+
+.btn-rematch {
+    padding: 11px 22px;
+    font-size: 14px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #27a866, var(--playable-green));
+    border-color: #a6ffd0;
+    color: #061f12;
+    box-shadow: 0 6px 22px rgba(67, 217, 141, 0.34);
+}
+
+    .btn-rematch:hover:not(:disabled) {
+        background: linear-gradient(135deg, #2fbd74, #5ce8a0);
+        box-shadow: 0 8px 28px rgba(67, 217, 141, 0.48);
+    }
+
+.match-end-actions .btn-leave-danger {
+    padding: 11px 20px;
+    font-size: 14px;
+}
+
+/* Potvrzovací dialog opuštění zápasu */
+.confirm-modal {
+    width: min(420px, 100%);
+    padding: 22px 24px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #1d233c, #111629);
+    border: 1px solid rgba(226, 76, 92, 0.55);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.82);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    animation: modalPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+    .confirm-modal h3 {
+        font-size: 17px;
+        color: #ffb8c0;
+    }
+
+    .confirm-modal p {
+        font-size: 13.5px;
+        color: var(--text-secondary);
+    }
+
+.confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+/* ==========================================================================
+   5. VYSOUVACÍ BOČNÍ PANELY A CÍLOVACÍ MODÁL
+   ========================================================================== */
+
+.drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background: rgba(6, 9, 18, 0.55);
+    backdrop-filter: blur(4px);
+    display: flex;
+    justify-content: flex-end;
+}
+
+.hud-drawer {
+    width: min(420px, 92vw);
+    height: 100%;
+    background: linear-gradient(180deg, #161d34, #0f1426);
+    border-left: 1px solid var(--border-mid);
+    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    animation: drawerSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes drawerSlideIn {
+    from {
+        transform: translateX(30px);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+.drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+    .drawer-head h3 {
+        font-size: 15px;
+        color: var(--gold);
+    }
+
+.drawer-close {
+    padding: 4px 10px;
+    font-size: 13px;
+}
+
+.drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.battle-group {
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(10, 14, 26, 0.6);
+    border: 1px solid var(--border-soft);
+}
+
+    .battle-group h4 {
+        font-size: 13px;
+        margin-bottom: 8px;
+        color: var(--text-primary);
+    }
+
+.graveyard-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.lost-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(25, 32, 56, 0.85);
+    border: 1px solid rgba(240, 109, 122, 0.28);
+}
+
+    .lost-card img {
+        width: 36px;
+        height: 36px;
+        border-radius: 6px;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .lost-card span {
+        display: flex;
+        flex-direction: column;
+        font-size: 12.5px;
+    }
+
+    .lost-card small {
+        font-size: 11px;
+        color: var(--text-secondary);
+    }
+
+.log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+    .log-list > div {
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(162, 178, 220, 0.09);
+    }
+
+.rules-text {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+    .rules-text b {
+        color: var(--text-primary);
+    }
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 140;
+    background: rgba(6, 9, 18, 0.78);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.modal {
+    width: min(520px, 100%);
+    max-height: 85dvh;
+    overflow-y: auto;
+    padding: 20px 22px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #1a223c, #111629);
+    border: 1px solid rgba(230, 190, 106, 0.5);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
+}
+
+    .modal h2 {
+        color: var(--gold);
+        font-size: 1.2rem;
+        margin-bottom: 6px;
+    }
+
+    .modal p {
+        color: var(--text-secondary);
+        font-size: 13px;
+    }
+
+/* ==========================================================================
+   RESPONZIVITA
+   ========================================================================== */
+
+@media (max-width: 1180px) {
+    .hud-bottom-cluster {
+        gap: 12px;
+    }
+
+    .hud-player-panel {
+        flex-basis: 186px;
+        width: 186px;
+    }
+
+    .hud-controls-panel {
+        flex-basis: 172px;
+        width: 172px;
+    }
+
+    :root {
+        --hand-card-w: 126px;
+        --hand-card-h: 182px;
+    }
+}
+
+@media (max-width: 900px) {
+    .game-shell {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+    }
+
+    .board,
+    .recap-stability-grid,
+    .match-end-scoreboard {
+        grid-template-columns: 1fr;
+    }
+
+    .hud-top {
+        grid-template-columns: 1fr;
+        padding: 8px 12px;
+        height: auto;
+    }
+
+    .opponent-table-row {
+        grid-template-columns: 1fr;
+    }
+
+    .opponent-hand-fan {
+        grid-column: 1;
+    }
+
+    .arena-ticker {
+        grid-row: 2;
+    }
+
+    .hud-bottom-cluster {
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+    }
+
+    .hud-player-panel,
+    .hud-controls-panel {
+        width: 100%;
+        flex-basis: auto;
     }
 }

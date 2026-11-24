@@ -1,56 +1,72 @@
-﻿@using Fraktura.Models.Board
+﻿@using Fraktura.Enums
+@using Fraktura.Models.Board
 @using Fraktura.Models.Cards
 
-<div class="unit @GetCombatCssClass() @(IsSelected ? "selected" : "") @(IsAnchorDropTarget ? "card-target" : "")"
-     draggable="@(Controllable ? "true" : "false")"
-     @onclick="OnClick"
-     @onclick:stopPropagation="true"
-     @ondragstart="OnDragStart"
-     @ondragend="OnDragEnd"
-     ondragover="event?.preventDefault();"
-     @ondrop="OnDrop"
-     @ondrop:stopPropagation="true">
+<div class="unit-slot @(IsSlotCollapsing ? "unit-slot-exiting" : "")">
+    <div class="unit @(IsEnemy ? "is-enemy" : "is-own") @GetUnitCssClass() @(IsSelected ? "selected" : "") @(IsAnchorDropTarget ? "card-target" : "")"
+         draggable="@(Controllable && !Unit.IsExiting ? "true" : "false")"
+         @onclick="OnClick"
+         @onclick:stopPropagation="true"
+         @ondragstart="OnDragStart"
+         @ondragend="OnDragEnd"
+         ondragover="event?.preventDefault();"
+         @ondrop="OnDrop"
+         @ondrop:stopPropagation="true">
 
-    @if (IsCombatPhase)
-    {
-        @if (Unit.PendingDamage > 0)
+        @if (Phase == BattlePhase.Animating)
         {
-            <div class="combat-badge dmg">-@Unit.PendingDamage ♥</div>
+            @if (Unit.PendingDamage > 0)
+            {
+                <div class="combat-badge dmg">-@Unit.PendingDamage ♥</div>
+            }
+            @if (Unit.HitStability)
+            {
+                <div class="combat-badge direct">💥 -1 ❤️</div>
+            }
+            @if (Unit.Destruction == DestructionType.Combat)
+            {
+                <div class="combat-overlay destroyed">☠ PORAŽENA</div>
+            }
+            else if (Unit.Destruction == DestructionType.TimelineCollapse)
+            {
+                <div class="combat-overlay collapse">⏳ KOLAPS</div>
+            }
         }
-        @if (Unit.HitStability)
-        {
-            <div class="combat-badge direct">💥 -1 ❤️</div>
-        }
-        @if (Unit.Destruction == DestructionType.Combat)
-        {
-            <div class="combat-overlay destroyed">☠ PORAŽENA</div>
-        }
-        else if (Unit.Destruction == DestructionType.TimelineCollapse)
-        {
-            <div class="combat-overlay collapse">⏳ ČASOVÝ KOLAPS</div>
-        }
-    }
 
-    <img class="unit-art" draggable="false" src="@Card.ArtPath" alt="" loading="lazy" />
-    <div class="name">@Card.Name</div>
-    <div class="mini">⚔ @Unit.Power · ♥ @Math.Max(0, Unit.Hp)</div>
-    <div class="mini" title="Unikátní ID projevu">@Unit.ShortId</div>
-    <div class="tag">
-        @(Unit.IsAnchored ? "⚓ Kotva " : "")@(Unit.IsPhantom ? "👻 Fantom " : "")@(Unit.BornRound < CurrentRound ? "● Bojuje" : "○ Nová")
+        @if (Editable && Phase == BattlePhase.None)
+        {
+            <button type="button"
+                    class="unit-return-pill"
+                    title="Vrátit kartu zpět do ruky"
+                    @onclick="OnReturnClick"
+                    @onclick:stopPropagation="true">
+                ↩ Vrátit
+            </button>
+        }
+
+        <div class="unit-art-wrap">
+            <img class="unit-art" draggable="false" src="@Card.ArtPath" alt="" loading="lazy" />
+        </div>
+
+        <div class="name" title="@Card.Name">@Card.Name</div>
+
+        <div class="unit-stats-row">
+            <span class="stat-chip stat-power" title="Síla">⚔ @Unit.Power</span>
+            <span class="stat-chip stat-hp" title="Životy">♥ @Math.Max(0, Unit.Hp)</span>
+        </div>
+
+        <div class="unit-footer-row">
+            <span class="unit-status" title="@GetStatusText()">@GetStatusText()</span>
+            <span class="unit-id" title="Unikátní ID projevu">@Unit.ShortId</span>
+        </div>
     </div>
-    @if (Editable)
-    {
-        <span class="editable-tag" title="Vrátit do ruky" @onclick="OnReturnClick" @onclick:stopPropagation="true">
-            ↩ Vrátit do ruky
-        </span>
-    }
 </div>
 
 @code {
     [Parameter, EditorRequired] public required UnitManifestation Unit { get; set; }
     [Parameter, EditorRequired] public required Card Card { get; set; }
     [Parameter] public int CurrentRound { get; set; }
-    [Parameter] public bool IsCombatPhase { get; set; }
+    [Parameter] public BattlePhase Phase { get; set; }
     [Parameter] public bool IsEnemy { get; set; }
     [Parameter] public bool IsSelected { get; set; }
     [Parameter] public bool Controllable { get; set; }
@@ -63,20 +79,35 @@
     [Parameter] public EventCallback OnDragEnd { get; set; }
     [Parameter] public EventCallback OnDrop { get; set; }
 
-    private string GetCombatCssClass()
+    private bool IsSlotCollapsing => Phase == BattlePhase.Exiting && Unit.IsExiting;
+
+    private string GetStatusText()
+    {
+        var parts = new List<string>(3);
+        if (Unit.IsAnchored) parts.Add("⚓");
+        if (Unit.IsPhantom) parts.Add("👻");
+        parts.Add(Unit.BornRound < CurrentRound ? "● Bojuje" : "○ Nová");
+        return string.Join(" ", parts);
+    }
+
+    private string GetUnitCssClass()
     {
         var classes = new List<string>();
-        if (IsCombatPhase)
-        {
-            if (Unit.IsAttacking) classes.Add(IsEnemy ? "combat-lunge-down" : "combat-lunge-up");
-            if (Unit.PendingDamage > 0) classes.Add("combat-hit");
-            if (Unit.Destruction == DestructionType.Combat) classes.Add("combat-dying");
-            else if (Unit.Destruction == DestructionType.TimelineCollapse) classes.Add("combat-collapsing");
-        }
 
-        if (Unit.IsExiting)
+        if (Phase == BattlePhase.Animating)
         {
-            classes.Add("combat-collapsing");
+            if (Unit.IsAttacking)
+                classes.Add(IsEnemy ? "combat-lunge-down" : "combat-lunge-up");
+            if (Unit.PendingDamage > 0)
+                classes.Add("combat-hit");
+            if (Unit.Destruction == DestructionType.Combat)
+                classes.Add("combat-dying");
+            else if (Unit.Destruction == DestructionType.TimelineCollapse)
+                classes.Add("combat-collapsing");
+        }
+        else if (Phase == BattlePhase.Exiting && Unit.IsExiting)
+        {
+            classes.Add("unit-gone");
         }
 
         return string.Join(" ", classes);
