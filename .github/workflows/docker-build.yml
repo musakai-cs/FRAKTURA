@@ -4,13 +4,13 @@ name: Docker Build & Push
 on:
   push:
     branches:
-      - main
+      - master
 
   workflow_dispatch:
 
 env:
   REGISTRY: registry.devesrc.cz
-  IMAGE_NAME: FRAKTURA
+  IMAGE_NAME: fraktura
 
 jobs:
   build:
@@ -39,7 +39,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
+          file: ./Fraktura/Dockerfile
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
