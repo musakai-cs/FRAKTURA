@@ -2,11 +2,7 @@
 
 public sealed class RoomPlayer
 {
-    public string Token { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
+    public required string Token { get; init; }
+    public required string Name { get; set; }
     public DateTime Touched { get; set; } = DateTime.UtcNow;
-    public DateTime? DisconnectedAtUtc { get; set; }
-    public bool LeftToLobby { get; set; }
-
-    public bool IsUnavailable => DisconnectedAtUtc is not null || LeftToLobby;
 }
