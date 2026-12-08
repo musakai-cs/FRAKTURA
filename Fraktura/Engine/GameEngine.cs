@@ -14,10 +14,8 @@ public sealed class GameEngine
 
     public MatchState State { get; private set; } = new();
     public BattleReport? PendingBattle { get; private set; }
-    public BattleReport? LastBattleReport { get; private set; }
     public BattlePhase BattlePhase { get; private set; } = BattlePhase.None;
     public bool IsBattleInProgress => BattlePhase != BattlePhase.None;
-    public HashSet<int> RematchReadyPlayers { get; } = [];
     public List<TurnActionRecord> TurnActions { get; private set; } = [];
     public List<CasualtyRecord>[] LastRoundCasualties { get; private set; } = [[], []];
     public string LastMessage { get; private set; } = "Přetáhni kartu z ruky na své bojiště v povoleném období.";
@@ -41,9 +39,7 @@ public sealed class GameEngine
         _turnStart = null;
         _phantomEras.Clear();
         PendingBattle = null;
-        LastBattleReport = null;
         BattlePhase = BattlePhase.None;
-        RematchReadyPlayers.Clear();
         LastRoundCasualties = [[], []];
 
         string matchId = "m" + Guid.NewGuid().ToString("N")[..7];
@@ -71,6 +67,50 @@ public sealed class GameEngine
 
         WriteLog("Začíná první společné kolo.");
         LastMessage = "Začíná první společné kolo. Hráč 1 je na tahu.";
+    }
+
+    public void RecordPause(string playerName, int timeoutSeconds)
+    {
+        if (State.IsFinished)
+            return;
+
+        WriteLog($"⏸ Hra pozastavena – {playerName} opustil zápas (čekání {timeoutSeconds} s).");
+        LastMessage = $"⏸ Hra je pozastavena. Čeká se na návrat hráče {playerName}.";
+    }
+
+    public void RecordResume(string playerName)
+    {
+        if (State.IsFinished)
+            return;
+
+        WriteLog($"▶ {playerName} se znovu připojil. Hra pokračuje.");
+        LastMessage = $"▶ {playerName} je zpět ve hře! Na tahu je Hráč {State.ActivePlayerIndex + 1}.";
+    }
+
+    public void FinishByForfeit(int disconnectedSeat, string? disconnectedPlayerName = null, bool explicitForfeit = false)
+    {
+        if (State.IsFinished)
+            return;
+
+        BattlePhase = BattlePhase.None;
+        PendingBattle = null;
+        State.IsFinished = true;
+
+        int winner = OpponentOf(disconnectedSeat) + 1;
+        string who = string.IsNullOrWhiteSpace(disconnectedPlayerName)
+            ? $"Hráč {disconnectedSeat + 1}"
+            : disconnectedPlayerName;
+
+        if (explicitForfeit)
+        {
+            WriteLog($"🏳 {who} vzdal zápas. Vítěz: Hráč {winner}.");
+            LastMessage = $"🏆 Vítězí Hráč {winner}! {who} vzdal zápas.";
+        }
+        else
+        {
+            WriteLog($"⏱ {who} se v časovém limitu nevrátil. Kontumační vítěz: Hráč {winner}.");
+            LastMessage = $"🏆 Vítězí Hráč {winner} (kontumačně)! {who} se nestihl vrátit v časovém limitu.";
+        }
     }
 
     private static void DrawCard(PlayerState player)
@@ -108,21 +148,7 @@ public sealed class GameEngine
         string? targetUnitId = null)
     {
         if (State.IsFinished)
-        {
-            // Synchronizovaná odveta přes existující akci ContinueAfterBattle
-            if (actionType == TurnActionType.ContinueAfterBattle)
-            {
-                RematchReadyPlayers.Add(seat);
-                if (RematchReadyPlayers.Count >= 2)
-                {
-                    Reset();
-                    LastMessage = "Odveta začíná! Hráč 1 je na tahu.";
-                }
-                return null;
-            }
-
             return "Zápas už skončil.";
-        }
 
         if (actionType == TurnActionType.ContinueAfterBattle)
         {
@@ -729,7 +755,7 @@ public sealed class GameEngine
 
         var events = State.Log.Take(stopIdx).Reverse().ToList();
 
-        var report = new BattleReport
+        PendingBattle = new BattleReport
         {
             StartedAtUtc = DateTime.UtcNow,
             Casualties = casualties,
@@ -739,8 +765,6 @@ public sealed class GameEngine
             DirectDamageTaken = directDamage
         };
 
-        PendingBattle = report;
-        LastBattleReport = report;
         BattlePhase = BattlePhase.Animating;
         LastMessage = "⚔ Probíhá vyhodnocení střetu na bojišti!";
     }
@@ -751,6 +775,7 @@ public sealed class GameEngine
             return false;
 
         BattlePhase = BattlePhase.Exiting;
+        PendingBattle = null;
 
         foreach (var p in State.Players)
         {
@@ -769,7 +794,6 @@ public sealed class GameEngine
             return false;
 
         BattlePhase = BattlePhase.None;
-        PendingBattle = null;
 
         for (int p = 0; p < 2; p++)
         {
@@ -820,7 +844,6 @@ public sealed class GameEngine
                 EraType dest = u.Era + 1;
                 string expectedChildId = $"{u.InstanceId}_t{(int)dest}";
 
-                // Obranná kontrola proti duplicitnímu ID projevu
                 if (player.Units.Any(x => x.Id == expectedChildId))
                     continue;
 
@@ -848,8 +871,6 @@ public sealed class GameEngine
     private void FinishMatch()
     {
         State.IsFinished = true;
-        RematchReadyPlayers.Clear();
-
         var a = State.Players[0];
         var b = State.Players[1];
         int powerA = a.Units.Sum(u => u.Power);
